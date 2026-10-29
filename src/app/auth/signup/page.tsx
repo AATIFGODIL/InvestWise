@@ -128,7 +128,7 @@ export default function SignUpPage() {
         animate={{ opacity: 1, scale: 1, rotateY: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         onAnimationComplete={() => setIsAnimationComplete(true)}
-        className="relative z-10 mx-auto flex w-full max-w-[360px] flex-col items-center"
+        className="relative z-10 mx-auto flex w-full max-w-[480px] flex-col items-center"
         style={{ perspective: "1000px" }}
       >
         {/* Logo outside card with glow effect */}
@@ -159,13 +159,13 @@ export default function SignUpPage() {
           style={{ backdropFilter: isClearMode ? "blur(16px)" : "none" }}
         >
           {isAnimationComplete && <AnimatedBorder />}
-          <CardHeader>
-            <CardTitle className="text-2xl">Create an Account</CardTitle>
-            <CardDescription>
+          <CardHeader className="space-y-2 px-8 pt-8">
+            <CardTitle className="text-3xl">Create an Account</CardTitle>
+            <CardDescription className="text-base">
               Join InvestWise to start your investment journey today.
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-4">
+          <CardContent className="grid gap-4 px-8">
             {error && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
@@ -174,10 +174,10 @@ export default function SignUpPage() {
               </Alert>
             )}
             <div className="grid gap-2">
-              <Button variant="outline" onClick={handleGoogleSignIn} disabled={isEmailLoading || isGoogleLoading} className="w-full">
+              <Button variant="outline" onClick={handleGoogleSignIn} disabled={isEmailLoading || isGoogleLoading} className="h-12 w-full text-base">
                 {isGoogleLoading ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                     Signing in...
                   </>
                 ) : (
@@ -191,13 +191,13 @@ export default function SignUpPage() {
               <div className="absolute inset-0 flex items-center">
                 <span className="w-full border-t" />
               </div>
-              <div className="relative flex justify-center text-xs uppercase">
+              <div className="relative flex justify-center text-sm uppercase">
                 <span className={cn("px-2 text-muted-foreground", isClearMode && !isLightClear ? "bg-card" : "bg-background")}>Or continue with</span>
               </div>
             </div>
             <form onSubmit={handleEmailSignUp} className="grid gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="username">Username</Label>
+                <Label htmlFor="username" className="text-base">Username</Label>
                 <Input
                   id="username"
                   type="text"
@@ -205,11 +205,12 @@ export default function SignUpPage() {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
+                  className="h-12 px-4 text-base"
                   disabled={isEmailLoading || isGoogleLoading}
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email" className="text-base">Email</Label>
                 <Input
                   id="email"
                   type="email"
@@ -217,66 +218,70 @@ export default function SignUpPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  className="h-12 px-4 text-base"
                   disabled={isEmailLoading || isGoogleLoading}
                 />
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pr-10"
-                    disabled={isEmailLoading || isGoogleLoading}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground hover:bg-transparent"
-                    onClick={() => setShowPassword(prev => !prev)}
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </Button>
+              {/* Side by side from sm up, so the larger card still fits a laptop screen unscaled. */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="password" className="text-base">Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="h-12 pl-4 pr-12 text-base"
+                      disabled={isEmailLoading || isGoogleLoading}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 text-muted-foreground hover:bg-transparent"
+                      onClick={() => setShowPassword(prev => !prev)}
+                    >
+                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </Button>
+                  </div>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="confirm-password" className="text-base">Confirm Password</Label>
+                  <div className="relative">
+                    <Input
+                      id="confirm-password"
+                      type={showConfirmPassword ? "text" : "password"}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="h-12 pl-4 pr-12 text-base"
+                      disabled={isEmailLoading || isGoogleLoading}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 text-muted-foreground hover:bg-transparent"
+                      onClick={() => setShowConfirmPassword(prev => !prev)}
+                    >
+                      {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </Button>
+                  </div>
                 </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="confirm-password">Confirm Password</Label>
-                <div className="relative">
-                  <Input
-                    id="confirm-password"
-                    type={showConfirmPassword ? "text" : "password"}
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="pr-10"
-                    disabled={isEmailLoading || isGoogleLoading}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground hover:bg-transparent"
-                    onClick={() => setShowConfirmPassword(prev => !prev)}
-                  >
-                    {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </Button>
-                </div>
-              </div>
-              <div className="text-xs text-muted-foreground">
+              <div className="text-sm text-muted-foreground">
                 By creating an account, you agree to our{" "}
                 <Link href="#" className="underline">
                   Terms and Conditions
                 </Link>
                 .
               </div>
-              <Button type="submit" className="w-full" disabled={isEmailLoading || isGoogleLoading}>
+              <Button type="submit" className="h-12 w-full text-base" disabled={isEmailLoading || isGoogleLoading}>
                 {isEmailLoading ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                     Creating Account...
                   </>
                 ) : (
@@ -285,7 +290,7 @@ export default function SignUpPage() {
               </Button>
             </form>
           </CardContent>
-          <CardFooter className="text-center text-sm">
+          <CardFooter className="px-8 text-center text-base">
             Already have an account?&nbsp;
             <Link href="/auth/signin" className="underline" onClick={handleNavigateToSignIn}>
               Sign In
