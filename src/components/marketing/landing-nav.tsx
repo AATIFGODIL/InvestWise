@@ -19,13 +19,15 @@ import { InvestWiseLogo } from "@/components/marketing/investwise-logo";
  * feeling like a different product from the thing it's advertising.
  *
  * It stays out of the hero, which has the page to itself, and slides in once
- * the dashboard section has taken over the screen. From there down it stays,
- * so the way in (Sign in, Get started) and the way around (the section links)
- * are always a glance away.
+ * the dashboard section has taken over the screen. From there it stays until
+ * the footer arrives, so the way in (Sign in, Get started) and the way around
+ * (the section links) are always a glance away; the footer has its own.
  */
 
 /** How far up the screen the dashboard section's top edge has to reach. */
 const REVEAL_AT = 0.35;
+/** Once the footer's top edge comes this far up the screen, the bar gets out of its way. */
+const HIDE_AT = 0.85;
 export function LandingNav() {
   const { scrollYProgress } = useScroll();
 
@@ -34,7 +36,8 @@ export function LandingNav() {
   // than a control, so a few ms of lag costs nothing.
   const progress = useSpring(scrollYProgress, { stiffness: 220, damping: 40, mass: 0.4 });
 
-  // Shown from the dashboard section onwards, hidden again back up in the hero.
+  // Shown from the dashboard section down to the footer, hidden in the hero
+  // and again over the footer, which carries its own logo and links.
   const [shown, setShown] = React.useState(false);
   React.useEffect(() => {
     const dashboard = document.getElementById("dashboard");
@@ -45,7 +48,10 @@ export function LandingNav() {
     let frame = 0;
     const update = () => {
       frame = 0;
-      setShown(dashboard.getBoundingClientRect().top <= window.innerHeight * REVEAL_AT);
+      const footer = document.getElementById("site-footer");
+      const pastDashboard = dashboard.getBoundingClientRect().top <= window.innerHeight * REVEAL_AT;
+      const inFooter = !!footer && footer.getBoundingClientRect().top <= window.innerHeight * HIDE_AT;
+      setShown(pastDashboard && !inFooter);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -90,13 +96,15 @@ export function LandingNav() {
             which pushes the links visibly off-centre. Taking it out of the flow
             makes it centred by construction. */}
         {/* Left group: the official mark, on its own pill. */}
-        <Link
-          href="/landing"
+        {/* A full load of `/`, not a client-side `Link`: from the page you're
+            already on that would do nothing, and this way the loader plays. */}
+        <a
+          href="/"
           className="lp-glass lp-focus lp-cta flex items-center rounded-full px-3.5 py-2"
           aria-label="InvestWise home"
         >
           <InvestWiseLogo className="w-[104px]" sizes="104px" />
-        </Link>
+        </a>
 
         {/* Centre group: section links. Hidden below `sm`, where there isn't
             room for three groups and the CTA is what matters. */}

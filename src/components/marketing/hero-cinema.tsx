@@ -8,7 +8,7 @@ import { motion, useMotionValueEvent, useScroll, useTransform } from "framer-mot
 import { ArrowRight, Play, Rotate3d } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { playFilmWithSound } from "@/components/marketing/film-section";
-import { HeroBackdrop } from "@/components/marketing/hero-backdrop";
+import { MouseTrail } from "@/components/marketing/mouse-trail";
 import { InvestWiseLogo } from "@/components/marketing/investwise-logo";
 import { MarketSculpture, type SculpturePhase } from "@/components/marketing/market-sculpture";
 import { QuoteChip, QuoteRing, RING_SYMBOLS } from "@/components/marketing/quote-ring";
@@ -18,8 +18,8 @@ import type { StageCapabilities } from "@/components/marketing/use-stage-capabil
 /**
  * The opening.
  *
- * The glyph is the hero's centrepiece and it is the same object the loader was
- * spinning: while `phase` is anything but `settled` it is posed large and
+ * The glyph is the hero's centrepiece and it is the same object that made its
+ * entrance over the loader: while `phase` is anything but `settled` it is posed large and
  * centred over the loader's backdrop; when it settles it glides to its place
  * on the right, and the copy assembles on the left.
  *
@@ -29,6 +29,11 @@ import type { StageCapabilities } from "@/components/marketing/use-stage-capabil
  * in front of the mark. The ring is coupled to the glyph: throw the glyph and
  * the market spins with it. That coupling is the whole idea of the page in one
  * gesture — the brand, and the market it sits in, moving as one object.
+ *
+ * Over all of it runs a liquid trail (`MouseTrail`, from aatifgodil.com): a
+ * grainy violet goo behind the cursor, under which the lockup's words turn
+ * light mode, and which snaps out to wrap a button as you reach it. The hero's
+ * background is just the page's navy; the trail is what makes it feel alive. Desktop only, and off under reduced motion.
  */
 
 /** The glyph's render surface, in px — the largest the page ever shows it. */
@@ -77,7 +82,6 @@ export function HeroCinema({
   if (caps.checked && !caps.canStage) {
     return (
       <section className="relative flex min-h-svh flex-col items-center justify-center px-5 pb-16 pt-24 text-center">
-        <HeroBackdrop />
         <Copy settled align="center" />
         <div className="relative z-10 mt-12 flex w-full max-w-md flex-wrap justify-center gap-2">
           {RING.slice(0, 6).map((symbol) => (
@@ -90,23 +94,13 @@ export function HeroCinema({
 
   return (
     <section ref={sectionRef} className="relative h-screen min-h-[680px] overflow-hidden">
+      {/* The dark gets a little depth from one static, very faint sheen. */}
       <div
-        className="absolute inset-0"
-        style={{ opacity: settled ? 1 : 0, transition: "opacity 1200ms ease-out 120ms" }}
-      >
-        <HeroBackdrop />
-      </div>
-
-      {/* A pool of light under the stage, so the glyph reads as placed. */}
-      <div
-        className="pointer-events-none absolute top-1/2 h-[220px] w-[620px] rounded-[50%]"
+        className="pointer-events-none absolute inset-0"
         style={{
-          left: `calc(50% + ${HOME_X})`,
-          transform: "translate(-50%, 60%)",
-          background: "radial-gradient(closest-side, hsl(var(--primary) / 0.35), transparent)",
-          filter: "blur(18px)",
+          background: "radial-gradient(70% 80% at 85% 0%, hsl(var(--primary) / 0.06), transparent 70%)",
           opacity: settled ? 1 : 0,
-          transition: "opacity 900ms ease-out 200ms",
+          transition: "opacity 1200ms ease-out 120ms",
         }}
         aria-hidden
       />
@@ -181,6 +175,25 @@ export function HeroCinema({
           Drag to spin
         </div>
       )}
+
+      {/* The glass. Only on the staged take, once settled, and never under
+          reduced motion: it is all motion. */}
+      {settled && !caps.prefersReducedMotion && (
+        <MouseTrail
+          sectionRef={sectionRef}
+          twin={
+            // The lockup again, in light mode, in exactly the real one's place.
+            <motion.div
+              style={{ y: copyY, opacity: copyOpacity }}
+              className="absolute inset-0 mx-auto flex max-w-[1320px] items-center px-[max(40px,5vw)]"
+            >
+              <div className="w-[min(560px,44vw)]">
+                <Copy settled align="left" twin />
+              </div>
+            </motion.div>
+          }
+        />
+      )}
     </section>
   );
 }
@@ -189,7 +202,7 @@ export function HeroCinema({
  * The lockup. One component, used by both takes, so the staged and compact
  * versions never drift apart on a copy edit.
  */
-function Copy({ settled, align }: { settled: boolean; align: "left" | "center" }) {
+function Copy({ settled, align, twin = false }: { settled: boolean; align: "left" | "center"; twin?: boolean }) {
   const rise = (delay: number): React.CSSProperties => ({
     opacity: settled ? 1 : 0,
     transform: settled ? "translateY(0)" : "translateY(22px)",
@@ -199,20 +212,34 @@ function Copy({ settled, align }: { settled: boolean; align: "left" | "center" }
 
   return (
     <div className={cn("relative z-10 flex flex-col", align === "center" ? "items-center" : "items-start")}>
-      <div style={rise(200)} className="mb-8">
-        <InvestWiseLogo className="w-[clamp(180px,16vw,236px)]" sizes="236px" priority />
+      {/* Home: `/` sends a signed-in visitor to their dashboard and shows
+          everyone else this page. A plain anchor, not `Link`: a client-side
+          link to the route you're already on does nothing, and a real load
+          replays the loader. */}
+      <div style={rise(200)} className={cn("mb-8", twin && "invisible")}>
+        <a
+          href="/"
+          aria-label="InvestWise home"
+          // The mark is left alone: the liquid glass fades away over it, and
+          // its own hover is only a slight brightening.
+          data-liquid-quiet
+          className="lp-focus block rounded-full transition-[filter] duration-300 ease-out hover:brightness-110"
+        >
+          <InvestWiseLogo className="w-[clamp(180px,16vw,236px)]" sizes="236px" priority />
+        </a>
       </div>
 
       <h1 className="lp-display text-[clamp(3rem,6.2vw,5.6rem)] text-foreground">
         <span className="block" style={rise(300)}>
-          Learn without
+          <Words text="Learn without" />
         </span>
-        <span className="lp-gradient-text block pb-2" style={rise(400)}>
-          the losses.
+        <span className="block pb-2" style={rise(400)}>
+          <Words text="the losses." className="lp-gradient-text" />
         </span>
       </h1>
 
       <p
+        data-liquid-zone
         className={cn(
           "mt-5 text-[clamp(1.15rem,1.7vw,1.5rem)] font-semibold tracking-[-0.01em] text-foreground/80",
           align === "center" && "text-center"
@@ -225,6 +252,7 @@ function Copy({ settled, align }: { settled: boolean; align: "left" | "center" }
       <div className="mt-9 flex flex-wrap items-center gap-3" style={rise(640)}>
         <Link
           href="/auth/signup"
+          data-liquid-wrap
           className="lp-cta lp-focus group flex items-center gap-2 rounded-full px-7 py-3.5 text-[15px] font-semibold text-primary-foreground"
           style={{
             background: "hsl(var(--primary))",
@@ -236,12 +264,14 @@ function Copy({ settled, align }: { settled: boolean; align: "left" | "center" }
         </Link>
         <a
           href="#dashboard"
+          data-liquid-wrap
           className="lp-cta lp-focus lp-glass rounded-full px-7 py-3.5 text-[15px] font-semibold text-foreground"
         >
           See the app
         </a>
         <a
           href="#film"
+          data-liquid-wrap
           onClick={playFilmWithSound}
           className="lp-cta lp-focus group flex items-center gap-2.5 rounded-full py-3.5 pl-2 pr-5 text-[15px] font-semibold text-foreground/80 transition-colors hover:text-foreground"
         >
@@ -252,5 +282,27 @@ function Copy({ settled, align }: { settled: boolean; align: "left" | "center" }
         </a>
       </div>
     </div>
+  );
+}
+
+/**
+ * A line of the headline, one `inline-block` span per word so the lens can
+ * wrap a single word. The accent gradient is vertical, so applying it per word
+ * paints exactly what one span over the whole line did.
+ */
+function Words({ text, className }: { text: string; className?: string }) {
+  const words = text.split(" ");
+  return (
+    <>
+      {words.map((word, i) => (
+        <span
+          key={i}
+          data-liquid-zone
+          className={cn("inline-block", i < words.length - 1 && "mr-[0.24em]", className)}
+        >
+          {word}
+        </span>
+      ))}
+    </>
   );
 }

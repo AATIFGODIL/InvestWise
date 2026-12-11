@@ -2,7 +2,8 @@
 
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { motion, useMotionValue, useMotionValueEvent, useScroll, useTransform } from "framer-motion";
 import useEmblaCarousel from "embla-carousel-react";
 import {
   BookOpen,
@@ -23,17 +24,18 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MButton, MProgress, TickerLogo } from "@/components/marketing/mock/mock-kit";
+import type { StageCapabilities } from "@/components/marketing/use-stage-capabilities";
 
 /**
  * Everything else, as a gallery rather than a grid.
  *
+ * On desktop the gallery is part of the page's scroll: the section pins and
+ * scrolling down carries the strip sideways. Everywhere else it is a strip you
+ * drag (see `LearnCarousel`).
+ *
  * One card per feature, each carrying a small replica of the component that
  * ships it — the quests accordion, the congratulations banner, the
- * leaderboard's rows — so the claim and the proof sit together. The row is a
- * physical strip: drag or flick it and it carries momentum, then settles on a
- * card (Embla projects the throw and snaps to the nearest card, the same
- * behaviour as a scroll view). Arrow buttons for anyone not dragging, and the
- * keyboard moves through it too.
+ * leaderboard's rows — so the claim and the proof sit together.
  */
 
 type Card = {
@@ -117,7 +119,135 @@ const CARDS: Card[] = [
   },
 ];
 
-export function LearnSection() {
+export function LearnSection({ caps }: { caps: StageCapabilities }) {
+  // Same rule as the feature section: staged unless we've measured and the
+  // device can't carry it.
+  if (caps.checked && !caps.canStage) return <LearnCarousel />;
+  return <LearnScroll />;
+}
+
+function SectionHeading({ children }: { children?: React.ReactNode }) {
+  return (
+    <div className="mx-auto w-full max-w-[1240px] px-6">
+      <p className="lp-eyebrow mb-4 text-foreground/50">And the rest</p>
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <h2 className="lp-headline max-w-[18ch] text-[clamp(2rem,4.4vw,3.4rem)] text-foreground">
+          From your first quest to your certificate.
+        </h2>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function FeatureCard({ card, className }: { card: Card; className?: string }) {
+  return (
+    <article
+      className={cn(
+        "dark relative flex w-[min(360px,82vw)] shrink-0 select-none flex-col overflow-hidden rounded-[32px] bg-white/[0.035] text-foreground ring-1 ring-white/10",
+        className
+      )}
+    >
+      <div className="p-7 pb-0">
+        <p className="text-[13px] font-semibold text-primary">{card.label}</p>
+        <h3 className="mt-2 text-[24px] font-bold leading-[1.1] tracking-[-0.02em]">{card.title}</h3>
+        <p className="mt-2.5 text-[14px] leading-relaxed text-foreground/60">{card.body}</p>
+      </div>
+      <div className="relative mt-auto px-5 pb-5">{card.preview}</div>
+    </article>
+  );
+}
+
+/** The strip's left inset: lines the first card up with the heading's column. */
+const STRIP_INSET = "max(24px,calc((100vw-1240px)/2+24px))";
+/** Share of the section's scroll spent holding still before and after the strip moves. */
+const HOLD = 0.06;
+
+/**
+ * The desktop take: the section pins and the page's own vertical scroll walks
+ * the strip sideways, so the cards are part of scrolling down rather than a
+ * widget to stop and drag. The section is exactly as tall as the strip is
+ * wide (plus a short hold at each end), so one pixel down is one pixel across.
+ */
+function LearnScroll() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [distance, setDistance] = useState(0);
+  const distanceMv = useMotionValue(0);
+  const [index, setIndex] = useState(0);
+
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const measure = () => {
+      const d = Math.max(0, track.scrollWidth - window.innerWidth);
+      setDistance(d);
+      distanceMv.set(d);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(track);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [distanceMv]);
+
+  const { scrollYProgress } = useScroll({ target: sectionRef, offset: ["start start", "end end"] });
+  const travel = useTransform(scrollYProgress, [HOLD, 1 - HOLD], [0, 1], { clamp: true });
+  const x = useTransform([travel, distanceMv], ([t, d]: number[]) => -t * d);
+
+  useMotionValueEvent(travel, "change", (t) => {
+    setIndex(Math.min(CARDS.length - 1, Math.round(t * (CARDS.length - 1))));
+  });
+
+  return (
+    <section
+      id="more"
+      ref={sectionRef}
+      className="relative z-20 bg-background"
+      style={{ height: `calc(100svh + ${Math.round(distance / (1 - 2 * HOLD))}px)` }}
+    >
+      <div className="sticky top-0 flex h-svh flex-col justify-center overflow-hidden pt-14">
+        <SectionHeading>
+          <div className="flex items-center gap-4" aria-hidden>
+            <span className="text-[13px] font-semibold tabular-nums text-foreground/60">
+              {String(index + 1).padStart(2, "0")}
+              <span className="text-foreground/30"> / {String(CARDS.length).padStart(2, "0")}</span>
+            </span>
+            <span className="relative h-[3px] w-28 overflow-hidden rounded-full bg-foreground/10">
+              <motion.span
+                className="absolute inset-0 origin-left rounded-full bg-primary"
+                style={{ scaleX: travel }}
+              />
+            </span>
+          </div>
+        </SectionHeading>
+
+        <motion.div
+          ref={trackRef}
+          role="region"
+          aria-label="More InvestWise features"
+          className="mt-8 flex w-max gap-5 py-5"
+          style={{ x, paddingLeft: STRIP_INSET, paddingRight: STRIP_INSET }}
+        >
+          {CARDS.map((card) => (
+            <FeatureCard key={card.id} card={card} className="h-[min(520px,64svh)]" />
+          ))}
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The touch / compact take: a physical strip. Drag or flick it and it carries
+ * momentum, then settles on a card (Embla projects the throw and snaps to the
+ * nearest card). Arrow buttons for anyone not dragging, and the keyboard
+ * moves through it too.
+ */
+function LearnCarousel() {
   const [viewportRef, embla] = useEmblaCarousel({ align: "start", containScroll: "trimSnaps", skipSnaps: true });
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(true);
@@ -139,22 +269,16 @@ export function LearnSection() {
 
   return (
     <section id="more" className="relative z-20 overflow-hidden bg-background py-28">
-      <div className="mx-auto max-w-[1240px] px-6">
-        <p className="lp-eyebrow mb-4 text-foreground/50">And the rest</p>
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <h2 className="lp-headline max-w-[18ch] text-[clamp(2rem,4.4vw,3.4rem)] text-foreground">
-            From your first quest to your certificate.
-          </h2>
-          <div className="flex gap-2.5">
-            <ArrowButton label="Previous" disabled={!canPrev} onPress={() => embla?.scrollPrev()}>
-              <ChevronLeft className="h-5 w-5" />
-            </ArrowButton>
-            <ArrowButton label="Next" disabled={!canNext} onPress={() => embla?.scrollNext()}>
-              <ChevronRight className="h-5 w-5" />
-            </ArrowButton>
-          </div>
+      <SectionHeading>
+        <div className="flex gap-2.5">
+          <ArrowButton label="Previous" disabled={!canPrev} onPress={() => embla?.scrollPrev()}>
+            <ChevronLeft className="h-5 w-5" />
+          </ArrowButton>
+          <ArrowButton label="Next" disabled={!canNext} onPress={() => embla?.scrollNext()}>
+            <ChevronRight className="h-5 w-5" />
+          </ArrowButton>
         </div>
-      </div>
+      </SectionHeading>
 
       <div
         ref={viewportRef}
@@ -170,19 +294,9 @@ export function LearnSection() {
       >
         {/* Vertical padding inside the viewport, so the cards' edges and
             shadows aren't cut off by the strip's own clipping. */}
-        <div className="flex touch-pan-y gap-5 py-5 pl-[max(24px,calc((100vw-1240px)/2+24px))] pr-6">
+        <div className="flex touch-pan-y gap-5 py-5 pr-6" style={{ paddingLeft: STRIP_INSET }}>
           {CARDS.map((card) => (
-            <article
-              key={card.id}
-              className="dark relative flex h-[520px] w-[min(360px,82vw)] shrink-0 select-none flex-col overflow-hidden rounded-[32px] bg-white/[0.035] text-foreground ring-1 ring-white/10"
-            >
-              <div className="p-7 pb-0">
-                <p className="text-[13px] font-semibold text-primary">{card.label}</p>
-                <h3 className="mt-2 text-[24px] font-bold leading-[1.1] tracking-[-0.02em]">{card.title}</h3>
-                <p className="mt-2.5 text-[14px] leading-relaxed text-foreground/60">{card.body}</p>
-              </div>
-              <div className="relative mt-auto px-5 pb-5">{card.preview}</div>
-            </article>
+            <FeatureCard key={card.id} card={card} className="h-[520px]" />
           ))}
         </div>
       </div>

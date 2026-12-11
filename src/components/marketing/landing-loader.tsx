@@ -2,52 +2,64 @@
 
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * The landing page's loader.
  *
+ * A dark screen with almost nothing on it: the page's own navy backdrop, and
+ * beneath the glyph a tiny plain number climbing 0 → 100. The restraint is the
+ * point — small type, no bar, no glow — so the glyph's entrance is the only
+ * thing asking for attention.
+ *
  * It is only half the effect. The sculpture is *not* in here — it lives in the
- * hero and is simply posed large and centred while this is up, spinning. This
- * component owns the backdrop it spins against, the progress rail, and the
- * timing of the three-beat handover:
+ * hero and is simply posed large and centred while this is up, making its
+ * entrance (it turns to face you as it rises into place, a highlight crossing
+ * the chrome; see `MarketSculpture`). This component owns the backdrop behind
+ * that, the count, and the timing of the three-beat handover:
  *
- *   spinning → halting → settled
+ *   intro → halting → settled
  *
- * When the gates clear the spin brakes to a stop and the glyph hangs there for
- * a beat; then it snaps down into its place in the layout, and that arrival is
- * what triggers the rest of the page — copy, chips, background — to appear.
- * Doing it this way means there is no cross-fade between "loader" and "page":
- * the same object is on screen throughout, and the page assembles around it.
+ * When the gates clear the count reads 100 and fades, the glyph holds for a
+ * beat, then glides to its place in the layout, and that arrival is what
+ * triggers the rest of the page — copy, chips, background — to appear, while
+ * the backdrop simply fades off it. Doing it this way means there is no
+ * cross-fade between "loader" and "page": the same object is on screen
+ * throughout, and the page assembles around it.
  *
  * Three gates open the sequence, and it starts when the last of them clears:
  *  - the webfont is ready,
  *  - the logo art has decoded,
- *  - a floor of `MIN_MS` has passed, so a warm cache still gets a deliberate
- *    beat rather than a flash of something appearing and vanishing.
+ *  - a floor of `MIN_MS` has passed, so the count is readable as it climbs and
+ *    the glyph's entrance has room, even on a warm cache.
  *
  * There is a ceiling too: if a gate never clears — a font request that hangs,
  * an image that 404s — `MAX_MS` lets the page through anyway. A loader that can
  * trap the reader is worse than no loader.
  */
 
-/** Long enough to read as intentional, short enough not to be a toll booth. */
-const MIN_MS = 1100;
+/** Long enough for the count to be read climbing and the glyph's entrance to land. */
+const MIN_MS = 2400;
 /** The escape hatch. Nothing may hold the page longer than this. */
 const MAX_MS = 4000;
-/** The brake, plus the hang at the top of it before the glyph drops. */
-const HALT_MS = 900;
-/** How long the backdrop takes to clear once the glyph starts moving. */
+/** The hold once the gates clear, before the glyph glides home. */
+const HALT_MS = 450;
+/** How long the backdrop takes to fade once the glyph starts moving. */
 const CLEAR_MS = 700;
+/** How long the count takes to fade once it reads 100 — done before the glyph moves. */
+const COUNT_EXIT_MS = 180;
 
 export function LandingLoader({
   onHalt,
   onSettle,
+  onGone,
 }: {
-  /** Gates are clear: stop the spin. */
+  /** Gates are clear: hold the glyph where it is. */
   onHalt: () => void;
   /** The glyph has come to rest: snap it home and assemble the page. */
   onSettle: () => void;
+  /** The backdrop has finished clearing and is off the page. */
+  onGone: () => void;
 }) {
   const [clearing, setClearing] = useState(false);
   const [gone, setGone] = useState(false);
@@ -59,8 +71,10 @@ export function LandingLoader({
   // restart the whole sequence.
   const haltRef = useRef(onHalt);
   const settleRef = useRef(onSettle);
+  const goneRef = useRef(onGone);
   haltRef.current = onHalt;
   settleRef.current = onSettle;
+  goneRef.current = onGone;
 
   useEffect(() => {
     startedAt.current = performance.now();
@@ -92,6 +106,7 @@ export function LandingLoader({
           document.body.style.overflow = previousOverflow;
           window.scrollTo(0, 0);
           setGone(true);
+          goneRef.current();
         }, HALT_MS + CLEAR_MS)
       );
     };
@@ -105,9 +120,9 @@ export function LandingLoader({
     Promise.all(gates.map((g) => Promise.resolve(g).catch(() => undefined))).then(release);
     timers.push(window.setTimeout(release, MAX_MS));
 
-    // The bar is not a real measurement of anything — nothing here reports
-    // meaningful progress — so it eases toward 90% and waits, then completes
-    // when the gates actually clear. Faking a smooth fill to 100% would be the
+    // The count is not a real measurement of anything — nothing here reports
+    // meaningful progress — so it eases toward 90 and waits, then completes
+    // when the gates actually clear. Faking a smooth climb to 100 would be the
     // dishonest version; stalling near the end is what actually happens.
     let frame = 0;
     const tick = () => {
@@ -132,37 +147,29 @@ export function LandingLoader({
     // lifts to `z-200` until it has settled. That ordering is the whole
     // trick: the glyph is never covered, so it never has to be handed over.
     <div className="pointer-events-none fixed inset-0 z-150 overflow-hidden" aria-hidden>
+      {/* The backdrop is the page's own navy, and clearing is just a fade — the
+          same for everyone, so reduced motion needs nothing extra. */}
       <div
         className="lp-grain absolute inset-0 bg-background"
         style={{
           opacity: clearing ? 0 : 1,
           transition: `opacity ${CLEAR_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
         }}
-      >
-        <div
-          className="absolute left-1/2 top-1/2 h-[70vh] w-[70vh] -translate-x-1/2 -translate-y-1/2"
-          style={{ background: "radial-gradient(closest-side, hsl(var(--primary) / 0.28), transparent)" }}
-        />
-      </div>
+      />
 
-      {/* Progress. Retires the moment the spin starts braking, so it is not
-          still sitting there while the glyph is coming to rest. */}
+      {/* Progress. Stays put beneath the glyph, and is gone before the glyph
+          glides home so nothing is left sitting on the backdrop as it fades. */}
       <div
-        className="absolute left-1/2 top-[calc(50%+190px)] h-[3px] w-[min(180px,40vw)] -translate-x-1/2 overflow-hidden rounded-full bg-foreground/10"
+        className="absolute left-1/2 -translate-x-1/2 text-[22px] font-semibold leading-none"
         style={{
+          top: "calc(50% + 235px)",
+          color: "hsl(var(--foreground) / 0.7)",
+          fontVariantNumeric: "tabular-nums",
           opacity: progress >= 1 ? 0 : 1,
-          transition: "opacity 320ms ease-out",
+          transition: `opacity ${COUNT_EXIT_MS}ms ease-out`,
         }}
       >
-        <span
-          className="block h-full rounded-full"
-          style={{
-            width: `${progress * 100}%`,
-            background: "hsl(var(--primary))",
-            boxShadow: "0 0 14px hsl(var(--primary))",
-            transition: "width 260ms cubic-bezier(0.32, 0.72, 0, 1)",
-          }}
-        />
+        {Math.round(progress * 100)}
       </div>
     </div>
   );

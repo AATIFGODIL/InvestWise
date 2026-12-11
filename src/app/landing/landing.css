@@ -345,3 +345,58 @@
     box-shadow: inset 0 0 0 1px hsl(var(--foreground) / 0.55);
   }
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   The hero's liquid trail paint — a bright violet sheen under heavy film
+   grain, the way the portfolio's portrait dissolves on hover. The grain jumps
+   to a new offset eight times a second, like film.
+   ─────────────────────────────────────────────────────────────────────────── */
+.lp-trail-paint {
+  /* Exactly the headline accent's gradient (`.lp-gradient-text`). No blend
+     mode: one would isolate the trail's layer and blind the wrap's colour
+     flip to the page beneath. */
+  background: linear-gradient(180deg, hsl(var(--primary) / 0.92) 0%, hsl(var(--primary)) 55%, hsl(251 90% 78%) 100%);
+  opacity: 0.9;
+}
+.lp-trail-paint::after {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  opacity: 0.6;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.25' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='2.4 0 0 0 -0.7  2.4 0 0 0 -0.7  2.4 0 0 0 -0.7  0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: lp-trail-grain 1s steps(8) infinite;
+}
+@keyframes lp-trail-grain {
+  0% { transform: translate(0, 0); }
+  12.5% { transform: translate(-7%, 4%); }
+  25% { transform: translate(5%, -9%); }
+  37.5% { transform: translate(-11%, -3%); }
+  50% { transform: translate(8%, 7%); }
+  62.5% { transform: translate(-4%, 11%); }
+  75% { transform: translate(10%, -5%); }
+  87.5% { transform: translate(-9%, -10%); }
+  100% { transform: translate(0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-trail-paint::after { animation: none; }
+}
+
+/* The lockup's twin under the trail: the app's light theme, re-scoped, on a
+   white ground inside the goo's violet rim. */
+.lp-light-ground {
+  background: hsl(228 33% 97%);
+}
+.lp-light {
+  --background: 228 33% 97%;
+  --foreground: 222.2 84% 4.9%;
+  --primary: 251 82% 60%;
+  --primary-foreground: 210 40% 98%;
+  color: hsl(var(--foreground));
+}
+.lp-light .lp-glass {
+  background-color: hsl(222 47% 11% / 0.06);
+  box-shadow: inset 0 0 0 1px hsl(222 47% 11% / 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

@@ -15,11 +15,12 @@ import { GLYPH_OUTLINE } from "@/components/marketing/glyph-outline";
  * own. Extruded, bevelled and given a chrome material, it resolves into the
  * logo when it faces you and breaks into abstract geometry as it turns.
  *
- * Two ways in. At a distance it is proximity: the closer the pointer gets, the
- * further the glyph leans to follow it, easing back when the pointer leaves.
- * Up close, once the page has settled, you can pick it up — but only to turn
- * it. It never leaves its place: drag spins and tips it, a flick throws it,
- * and it always winds down facing you.
+ * Two ways in. From anywhere on the page it watches the pointer: it turns to
+ * face it and drifts a touch toward it on a soft spring, banking slightly into
+ * quick movements. And once the page has settled you can pick it up — but
+ * only to turn it. It never leaves its place: it lifts a little when held, a
+ * drag spins and tips it, a flick throws it, and it always winds down facing
+ * you.
  *
  * Rendering notes:
  *  - No HDR file. The environment is a small procedurally-painted canvas turned
@@ -33,7 +34,12 @@ import { GLYPH_OUTLINE } from "@/components/marketing/glyph-outline";
  *    oversampled at rest instead of interpolated during the loader.
  */
 
-export type SculpturePhase = "spinning" | "halting" | "settled";
+/**
+ * `intro` while the loader is up and the glyph is making its entrance,
+ * `halting` once the loader's gates have cleared and it holds for a beat,
+ * `settled` once it has gone home and the page is assembled.
+ */
+export type SculpturePhase = "intro" | "halting" | "settled";
 
 type Props = {
   /** Read every frame. Drives the loader choreography. */
@@ -49,15 +55,45 @@ type Props = {
   velocityRef?: React.MutableRefObject<number>;
   /** Fired once, the first time the reader picks the glyph up. */
   onGrab?: () => void;
+  /**
+   * Read every frame. While false the loop keeps ticking but skips the draw,
+   * so a copy that is mounted but out of sight costs next to nothing.
+   */
+  activeRef?: React.MutableRefObject<boolean>;
+  /** `none` by default; `pan-y` lets a vertical swipe over it still scroll the page. */
+  touchAction?: "none" | "pan-y";
+  /**
+   * A soft black glyph-shaped shadow on the floor beneath it, following its
+   * turn and lift. On by default; off where the floor is out of frame.
+   */
+  shadow?: boolean;
   className?: string;
+  style?: React.CSSProperties;
 };
 
-/** Angular velocity while the loader is running, radians/ms. ~1.7 turns/sec. */
-const SPIN_SPEED = 0.0105;
-/** How hard the spin is braked once the gates clear. Per-ms decay. */
-const BRAKE = 0.99;
-/** Pointer distance, in px, beyond which the glyph stops caring. */
-const PROXIMITY_RADIUS = 620;
+/**
+ * The entrance. The glyph starts turned away, tipped back, a little low and a
+ * little small, and a spring carries all four to rest together: it turns to
+ * face you as it rises into place. A soft spring with a hint of overshoot, so
+ * it arrives like a placed object rather than a tween.
+ */
+const INTRO_FROM = { yaw: -1.25, pitch: 0.42, y: -0.42, scale: 0.84 };
+const INTRO_SPRING = { damping: 0.82, response: 1.05 };
+/** A beat of stillness before it moves, so the first frame reads as a pose. */
+const INTRO_DELAY = 0.12;
+/** The fade up, in seconds, from the start. */
+const INTRO_FADE = 0.55;
+/** The highlight's pass across the chrome: start and end, in seconds. */
+const SHEEN = [0.55, 1.75] as const;
+/**
+ * Looking at the pointer. Wherever it is on the page the glyph turns to face
+ * it, saturating smoothly (tanh) over LOOK_RANGE px so it never cranks round
+ * past a three-quarter view, and drifts a touch toward it as well.
+ */
+const LOOK_RANGE = 640;
+const LOOK = { yaw: 0.52, pitch: 0.34, shift: 0.14 };
+/** Soft and a little loose, so it glides after the pointer rather than snapping to it. */
+const LOOK_SPRING = { damping: 0.84, response: 0.6 };
 /** Extrusion depth, so the silhouette reads as a solid rather than a cut-out. */
 const DEPTH = 0.34;
 
@@ -70,8 +106,13 @@ const PITCH_LIMIT = 0.55;
  * deceleration. `(v/1000)·d/(1−d)` with v in rad/s is `v·d/(1−d)` in rad/ms.
  */
 const DECELERATION = 0.997;
-/** Yaw spring after release: critically damped, slow enough to watch it wind down. */
-const YAW_SPRING = { damping: 1, response: 1.1 };
+/** Under the hand: stiff enough to feel attached, soft enough to have weight. */
+const DRAG_FOLLOW = { damping: 1, response: 0.13 };
+/** Yaw spring after release: lands facing you with a small, satisfying overshoot. */
+const YAW_SPRING = { damping: 0.74, response: 0.95 };
+/** Picked up, it lifts toward you a little; let go, it drops back with a bounce. */
+const GRAB_SCALE = 1.07;
+const GRAB_SPRING = { damping: 0.58, response: 0.42 };
 /** Pitch spring: Apple's rotation values — a little bounce, because it was thrown. */
 const PITCH_SPRING = { damping: 0.8, response: 0.4 };
 
@@ -149,6 +190,34 @@ function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   return envMap;
 }
 
+/** Where the floor shadow sits, how flat it lies, and how dark it gets. */
+const SHADOW = { y: -1.42, squash: 0.24, opacity: 0.7 };
+/** The shadow plane's size in glyph units: the glyph's 1.35 × 2 plus room for the blur. */
+const SHADOW_TEX = { w: 2.1, h: 2.8 };
+
+/** The glyph's silhouette, filled black and blurred, on a transparent canvas. */
+function buildShadowTexture(): THREE.CanvasTexture {
+  const pxPerUnit = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(SHADOW_TEX.w * pxPerUnit);
+  canvas.height = Math.round(SHADOW_TEX.h * pxPerUnit);
+  const ctx = canvas.getContext("2d")!;
+  ctx.filter = "blur(10px)";
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  GLYPH_OUTLINE.forEach(([x, y], i) => {
+    const px = canvas.width / 2 + x * pxPerUnit;
+    const py = canvas.height / 2 - y * pxPerUnit;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.closePath();
+  ctx.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 /** The traced outline, extruded into a solid with softened edges. */
 function buildGlyphGeometry(): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
@@ -179,7 +248,11 @@ export function MarketSculpture({
   turns = 0.6,
   velocityRef,
   onGrab,
+  activeRef,
+  touchAction = "none",
+  shadow: withShadow = true,
   className,
+  style,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -224,6 +297,9 @@ export function MarketSculpture({
       metalness: 0.96,
       roughness: 0.14,
       envMapIntensity: 1.7,
+      // Only for the entrance's fade up; at rest it sits at opacity 1.
+      transparent: true,
+      opacity: phaseRef.current === "settled" ? 1 : 0,
     });
 
     const glyph = new THREE.Mesh(geometry, material);
@@ -239,11 +315,39 @@ export function MarketSculpture({
     scene.add(fill);
     scene.add(new THREE.AmbientLight(0x2b1f5e, 1.2));
 
-    // ── Proximity ──────────────────────────────────────────────────────────
-    // A pointer nearby makes the glyph lean toward it, easing back when it
-    // leaves. Deferred to the drag whenever there is one.
-    let leanX = 0;
-    let leanY = 0;
+    // The sheen: a white light that crosses in front of the face once during
+    // the entrance, so a highlight travels over the chrome as it arrives.
+    const sheen = new THREE.PointLight(0xffffff, 0, 0, 0);
+    sheen.position.set(-4, 1.2, 2.4);
+    scene.add(sheen);
+
+    // The floor shadow: the glyph's own silhouette, blurred, laid on the floor
+    // below it and seen from a little above (squashed in Y). The plane turns
+    // with the glyph, so the shadow narrows edge-on and widens face-on.
+    const shadowTexture = withShadow ? buildShadowTexture() : null;
+    const shadowMaterial = new THREE.MeshBasicMaterial({
+      map: shadowTexture,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      opacity: 0,
+    });
+    const shadowFloor = new THREE.Group();
+    shadowFloor.position.set(0, SHADOW.y, -0.2);
+    shadowFloor.scale.y = SHADOW.squash;
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(SHADOW_TEX.w, SHADOW_TEX.h),
+      shadowMaterial
+    );
+    shadowPlane.renderOrder = -1;
+    shadowFloor.add(shadowPlane);
+    if (withShadow) scene.add(shadowFloor);
+
+    // ── Looking at the pointer ──────────────────────────────────────────────
+    // Targets only; springs in the loop carry the glyph to them. Set to rest
+    // while it's held, and when the pointer leaves the page.
+    let lookYawTarget = 0;
+    let lookPitchTarget = 0;
     let dragging = false;
 
     const onPointerMove = (event: PointerEvent) => {
@@ -251,24 +355,25 @@ export function MarketSculpture({
       const rect = host.getBoundingClientRect();
       const dx = event.clientX - (rect.left + rect.width / 2);
       const dy = event.clientY - (rect.top + rect.height / 2);
-      const strength = Math.max(0, 1 - Math.hypot(dx, dy) / PROXIMITY_RADIUS);
-      leanY = (dx / PROXIMITY_RADIUS) * strength * 0.9;
-      leanX = (dy / PROXIMITY_RADIUS) * strength * 0.6;
+      lookYawTarget = Math.tanh(dx / LOOK_RANGE);
+      lookPitchTarget = Math.tanh(dy / LOOK_RANGE);
     };
     const onPointerLeave = () => {
-      leanX = 0;
-      leanY = 0;
+      lookYawTarget = 0;
+      lookPitchTarget = 0;
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
     document.addEventListener("pointerleave", onPointerLeave);
 
     // ── Rotation ───────────────────────────────────────────────────────────
     // The glyph never leaves its place: a drag only turns it. Sideways travel
-    // spins it about its vertical axis, 1:1 with the pointer; vertical travel
-    // tips it, with rubber-band resistance past PITCH_LIMIT. On release the
-    // yaw is thrown — Apple's momentum projection picks where it would come to
-    // rest, that is rounded to the nearest whole turn so it always ends facing
-    // you, and a spring carries it there from the finger's own velocity.
+    // spins it about its vertical axis and vertical travel tips it, with
+    // rubber-band resistance past PITCH_LIMIT. The pointer sets a target and a
+    // stiff spring follows it, so it moves with the hand but has weight. It
+    // lifts a little while held. On release the yaw is thrown — Apple's
+    // momentum projection picks where it would come to rest, that is rounded
+    // to the nearest whole turn so it always ends facing you, and a spring
+    // carries it there from the hand's own velocity, overshooting slightly.
     let yaw = 0;
     let yawVel = 0; // rad/s
     let yawTarget = 0;
@@ -280,6 +385,9 @@ export function MarketSculpture({
     let grabY = 0;
     let pointerId = -1;
     let grabbedOnce = false;
+    /** Where the hand has put it; the drag spring follows these. */
+    let dragYaw = 0;
+    let dragPitch = 0;
     /** Recent samples, for release velocity. */
     let history: { t: number; yaw: number; pitch: number }[] = [];
 
@@ -292,11 +400,11 @@ export function MarketSculpture({
       // Start from the presentation value, so grabbing it mid-spin never jumps.
       grabYaw = yaw;
       grabPitch = pitch;
-      yawVel = 0;
-      pitchVel = 0;
+      dragYaw = yaw;
+      dragPitch = pitch;
       history = [{ t: event.timeStamp, yaw, pitch }];
-      leanX = 0;
-      leanY = 0;
+      lookYawTarget = 0;
+      lookPitchTarget = 0;
       host.setPointerCapture(event.pointerId);
       host.style.cursor = "grabbing";
       event.preventDefault();
@@ -308,9 +416,9 @@ export function MarketSculpture({
 
     const onDragMove = (event: PointerEvent) => {
       if (!dragging || event.pointerId !== pointerId) return;
-      yaw = grabYaw + (event.clientX - grabX) * DRAG_GAIN;
-      pitch = rubberband(grabPitch + (event.clientY - grabY) * DRAG_GAIN, PITCH_LIMIT);
-      history.push({ t: event.timeStamp, yaw, pitch });
+      dragYaw = grabYaw + (event.clientX - grabX) * DRAG_GAIN;
+      dragPitch = rubberband(grabPitch + (event.clientY - grabY) * DRAG_GAIN, PITCH_LIMIT);
+      history.push({ t: event.timeStamp, yaw: dragYaw, pitch: dragPitch });
       // Only the last ~100ms matter for the throw.
       while (history.length > 2 && event.timeStamp - history[0].t > 100) history.shift();
     };
@@ -329,9 +437,11 @@ export function MarketSculpture({
       const vYawMs = stale ? 0 : (last.yaw - first.yaw) / span;
       const vPitchMs = stale ? 0 : (last.pitch - first.pitch) / span;
 
-      yawVel = vYawMs * 1000;
+      // Blend the hand's speed with the spring's own, so a release mid-catch-up
+      // doesn't lose momentum the glyph visibly had.
+      yawVel = Math.abs(vYawMs * 1000) > Math.abs(yawVel) ? vYawMs * 1000 : yawVel;
       pitchVel = vPitchMs * 1000;
-      const projected = yaw + (vYawMs * DECELERATION) / (1 - DECELERATION);
+      const projected = dragYaw + (vYawMs * DECELERATION) / (1 - DECELERATION);
       yawTarget = Math.round(projected / (Math.PI * 2)) * Math.PI * 2;
     };
 
@@ -343,48 +453,94 @@ export function MarketSculpture({
     // ── Loop ───────────────────────────────────────────────────────────────
     let frame = 0;
     let previous = performance.now();
-    let loaderVelocity = SPIN_SPEED;
-    let easedLeanX = 0;
-    let easedLeanY = 0;
+    const introStart = previous;
+    // The entrance's springs: [position, velocity] for each of the four.
+    let introYaw: [number, number] = [INTRO_FROM.yaw, 0];
+    let introPitch: [number, number] = [INTRO_FROM.pitch, 0];
+    let introY: [number, number] = [INTRO_FROM.y, 0];
+    let introScale: [number, number] = [INTRO_FROM.scale, 0];
     let lastYaw = 0;
+    // Looking at the pointer, and the slight lift while held: [position, velocity].
+    let lookYaw: [number, number] = [0, 0];
+    let lookPitch: [number, number] = [0, 0];
+    let grabScale: [number, number] = [1, 0];
 
     const render = (now: number) => {
+      if (activeRef && !activeRef.current) {
+        previous = now;
+        frame = requestAnimationFrame(render);
+        return;
+      }
       const dtMs = Math.min(now - previous, 64);
       previous = now;
       const dt = dtMs / 1000;
       const phase = phaseRef.current;
 
-      if (phase === "spinning") {
-        loaderVelocity = SPIN_SPEED;
-        yaw += loaderVelocity * dtMs;
-      } else if (phase === "halting") {
-        // Brake to a stop, then ease the remainder onto a whole turn, so it
-        // comes to rest facing forward rather than wherever it happened to be.
-        loaderVelocity *= Math.pow(BRAKE, dtMs);
-        yaw += loaderVelocity * dtMs;
-        if (loaderVelocity < 0.00016) {
-          yaw += (Math.round(yaw / (Math.PI * 2)) * Math.PI * 2 - yaw) * 0.12;
-          loaderVelocity = 0;
+      if (phase !== "settled") {
+        const t = (now - introStart) / 1000;
+        if (t > INTRO_DELAY) {
+          introYaw = stepSpring(introYaw[0], introYaw[1], 0, INTRO_SPRING, dt);
+          introPitch = stepSpring(introPitch[0], introPitch[1], 0, INTRO_SPRING, dt);
+          introY = stepSpring(introY[0], introY[1], 0, INTRO_SPRING, dt);
+          introScale = stepSpring(introScale[0], introScale[1], 1, INTRO_SPRING, dt);
         }
-        yawTarget = Math.round(yaw / (Math.PI * 2)) * Math.PI * 2;
-      } else if (!dragging) {
+        // Handed straight to the resting springs, so settling mid-entrance
+        // carries on from the same place at the same speed.
+        [yaw, yawVel] = introYaw;
+        [pitch, pitchVel] = introPitch;
+        yawTarget = 0;
+
+        material.opacity = Math.min(1, t / INTRO_FADE);
+        const s = Math.min(1, Math.max(0, (t - SHEEN[0]) / (SHEEN[1] - SHEEN[0])));
+        const eased = s * s * (3 - 2 * s);
+        sheen.position.x = -4 + eased * 8;
+        sheen.intensity = Math.sin(Math.PI * s) * 5.5;
+      } else if (dragging) {
+        [yaw, yawVel] = stepSpring(yaw, yawVel, dragYaw, DRAG_FOLLOW, dt);
+        [pitch, pitchVel] = stepSpring(pitch, pitchVel, dragPitch, DRAG_FOLLOW, dt);
+      } else {
         [yaw, yawVel] = stepSpring(yaw, yawVel, yawTarget, YAW_SPRING, dt);
         [pitch, pitchVel] = stepSpring(pitch, pitchVel, 0, PITCH_SPRING, dt);
       }
 
+      lookYaw = stepSpring(lookYaw[0], lookYaw[1], lookYawTarget, LOOK_SPRING, dt);
+      lookPitch = stepSpring(lookPitch[0], lookPitch[1], lookPitchTarget, LOOK_SPRING, dt);
+      grabScale = stepSpring(grabScale[0], grabScale[1], dragging ? GRAB_SCALE : 1, GRAB_SPRING, dt);
+
       if (velocityRef) velocityRef.current = dtMs > 0 ? (yaw - lastYaw) / dtMs : 0;
       lastYaw = yaw;
-
-      easedLeanX += (leanX - easedLeanX) * 0.07;
-      easedLeanY += (leanY - easedLeanY) * 0.07;
 
       const progress = progressRef?.current ?? 0;
       // A slow idle sway (a ~26s cycle, far from the 0.2 Hz band) keeps it
       // alive at rest without ever turning it far enough to lose the mark.
-      const sway = phase === "settled" && !dragging ? Math.sin(now / 4200) * 0.22 : 0;
-      pivot.rotation.y = yaw + easedLeanY + sway + progress * Math.PI * 2 * turns;
-      pivot.rotation.x = pitch + easedLeanX + Math.sin(now / 3600) * 0.05;
-      pivot.rotation.z = -easedLeanY * 0.12 - clamp(yawVel * 0.004, 0.2);
+      const sway = phase === "settled" && !dragging ? Math.sin(now / 4200) * 0.12 : 0;
+
+      // The entrance's rise and grow ease back to rest once it has settled.
+      if (phase === "settled") {
+        introY = stepSpring(introY[0], introY[1], 0, INTRO_SPRING, dt);
+        introScale = stepSpring(introScale[0], introScale[1], 1, INTRO_SPRING, dt);
+        material.opacity = 1;
+        sheen.intensity = 0;
+      }
+      pivot.position.x = lookYaw[0] * LOOK.shift;
+      pivot.position.y = introY[0] - lookPitch[0] * LOOK.shift * 0.6;
+      pivot.scale.setScalar(introScale[0] * grabScale[0]);
+
+      if (withShadow) {
+        // Lifted in the hand means a wider, fainter shadow. It fades in with
+        // the glyph itself during the entrance.
+        const lift = Math.max(0, grabScale[0] - 1) / (GRAB_SCALE - 1);
+        shadowFloor.position.x = pivot.position.x * 0.6;
+        shadowPlane.rotation.y = yaw + lookYaw[0] * LOOK.yaw + sway;
+        const spread = 1 + lift * 0.35;
+        shadowPlane.scale.set(spread * introScale[0], spread * introScale[0], 1);
+        shadowMaterial.opacity = SHADOW.opacity * material.opacity * (1 - Math.min(lift, 1) * 0.4);
+      }
+      pivot.rotation.y = yaw + lookYaw[0] * LOOK.yaw + sway + progress * Math.PI * 2 * turns;
+      pivot.rotation.x = pitch + lookPitch[0] * LOOK.pitch + Math.sin(now / 3600) * 0.05;
+      // A little roll into any quick movement — following the pointer or spun
+      // by hand — so it banks like something with mass.
+      pivot.rotation.z = -lookYaw[0] * 0.06 - clamp(lookYaw[1] * 0.05 + yawVel * 0.004, 0.22);
 
       renderer.render(scene, camera);
       frame = requestAnimationFrame(render);
@@ -411,11 +567,14 @@ export function MarketSculpture({
       host.removeEventListener("pointercancel", endDrag);
       geometry.dispose();
       material.dispose();
+      shadowPlane.geometry.dispose();
+      shadowMaterial.dispose();
+      shadowTexture?.dispose();
       envMap.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [phaseRef, progressRef, turns, velocityRef]);
+  }, [phaseRef, progressRef, turns, velocityRef, activeRef, withShadow]);
 
   return (
     // `touch-action: none` so a drag is a drag rather than the browser deciding
@@ -423,7 +582,7 @@ export function MarketSculpture({
     <div
       ref={hostRef}
       className={className}
-      style={{ touchAction: "none", userSelect: "none" }}
+      style={{ ...style, touchAction, userSelect: "none" }}
       aria-hidden
     />
   );
