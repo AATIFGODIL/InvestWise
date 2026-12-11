@@ -145,6 +145,7 @@ export function HeroCinema({
             velocityRef={velocityRef}
             onGrab={() => setGrabbed(true)}
             turns={0.35}
+            trailReactive={!caps.prefersReducedMotion}
             className={cn("h-full w-full", settled && "cursor-grab")}
           />
         </div>
@@ -162,6 +163,8 @@ export function HeroCinema({
       {/* The affordance, retired the first time it's used. */}
       {showSculpture && (
         <div
+          data-liquid-wrap
+          data-liquid-clone
           className="pointer-events-none absolute top-1/2 z-45 flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-medium text-foreground/70 lp-glass"
           style={{
             left: `calc(50% + ${HOME_X})`,

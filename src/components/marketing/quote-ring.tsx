@@ -14,7 +14,7 @@ export const RING_SYMBOLS = ["NVDA", "AAPL", "TSLA", "MSFT", "VOO", "AMZN", "GOO
 export function QuoteChip({ symbol, quote }: { symbol: string; quote?: Quote }) {
   const up = (quote?.changePercent ?? 0) >= 0;
   return (
-    <span className="flex items-center gap-2.5 rounded-2xl bg-white/6 py-2 pl-2 pr-3.5 shadow-[inset_0_0_0_1px_hsl(0_0%_100%/0.12),0_24px_60px_-24px_hsl(var(--primary)/0.35),0_8px_24px_-12px_hsl(0_0%_0%/0.6)] backdrop-blur-[20px] backdrop-saturate-150">
+    <span className="lp-chip flex items-center gap-2.5 rounded-2xl bg-white/6 py-2 pl-2 pr-3.5 shadow-[inset_0_0_0_1px_hsl(0_0%_100%/0.12),0_24px_60px_-24px_hsl(var(--primary)/0.35),0_8px_24px_-12px_hsl(0_0%_0%/0.6)] backdrop-blur-[20px] backdrop-saturate-150">
       <TickerLogo symbol={symbol} className="h-8 w-8" />
       <span className="flex flex-col items-start leading-tight">
         <span className="text-[13px] font-bold tracking-tight text-foreground">{symbol}</span>
@@ -104,6 +104,8 @@ export function QuoteRing({
         el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${(0.7 + 0.3 * t).toFixed(3)})`;
         el.style.opacity = ((0.22 + 0.78 * t) * arrive).toFixed(3);
         el.style.zIndex = depth > 0 ? "40" : "10";
+        // Only the cards in front of the glyph answer the liquid trail.
+        el.toggleAttribute("data-liquid-wrap", depth > 0.2);
       });
     };
 
@@ -135,6 +137,8 @@ export function QuoteRing({
           ref={(el) => {
             chipRefs.current[i] = el;
           }}
+          data-liquid-clone
+          data-liquid-radius="16"
           className="absolute left-0 top-0 will-change-transform"
           style={{ opacity: 0 }}
         >

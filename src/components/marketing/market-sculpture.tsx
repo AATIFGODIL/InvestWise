@@ -5,6 +5,7 @@
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLYPH_OUTLINE } from "@/components/marketing/glyph-outline";
+import { glyphSilhouette } from "@/components/marketing/glyph-silhouette";
 
 /**
  * The sculpture: the InvestWise glyph, extruded.
@@ -67,6 +68,13 @@ type Props = {
    * turn and lift. On by default; off where the floor is out of frame.
    */
   shadow?: boolean;
+  /**
+   * Answers the hero's liquid trail without ever changing its colour: hovered
+   * it pops toward you, a stroke across it leans it away and sets it
+   * wobbling, and the faster the stroke the more it squashes and stretches
+   * like something liquid before it settles.
+   */
+  trailReactive?: boolean;
   className?: string;
   style?: React.CSSProperties;
 };
@@ -115,6 +123,28 @@ const GRAB_SCALE = 1.07;
 const GRAB_SPRING = { damping: 0.58, response: 0.42 };
 /** Pitch spring: Apple's rotation values — a little bounce, because it was thrown. */
 const PITCH_SPRING = { damping: 0.8, response: 0.4 };
+
+/** The trail's nudge: loose, so a stroke sets it wobbling before it settles. */
+const NUDGE_SPRING = { damping: 0.42, response: 0.62 };
+/** Radians of lean per px/ms of stroke speed, and the most a stroke can add. */
+const NUDGE_GAIN = 0.09;
+const NUDGE_MAX = 0.32;
+/** Hovered, it comes toward you a little, with a bounce. */
+const HOVER_SCALE = 1.05;
+const HOVER_SPRING = { damping: 0.55, response: 0.45 };
+/** Squash and stretch: very loose, so it jiggles a few times. */
+const JELLY_SPRING = { damping: 0.28, response: 0.32 };
+const JELLY_GAIN = 0.035;
+const JELLY_MAX = 0.11;
+/** How the trail snaps round it while the pointer is on it: loose, so the goo
+ *  overshoots and wobbles out like liquid before it settles. */
+const WRAP_SPRING = { damping: 0.38, response: 0.42 };
+/** The outline's centre in its traced coordinates, where `center()` puts the origin. */
+const OUTLINE_CENTER = (() => {
+  const xs = GLYPH_OUTLINE.map(([x]) => x);
+  const ys = GLYPH_OUTLINE.map(([, y]) => y);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+})();
 
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
 
@@ -251,6 +281,7 @@ export function MarketSculpture({
   activeRef,
   touchAction = "none",
   shadow: withShadow = true,
+  trailReactive = false,
   className,
   style,
 }: Props) {
@@ -335,10 +366,7 @@ export function MarketSculpture({
     const shadowFloor = new THREE.Group();
     shadowFloor.position.set(0, SHADOW.y, -0.2);
     shadowFloor.scale.y = SHADOW.squash;
-    const shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(SHADOW_TEX.w, SHADOW_TEX.h),
-      shadowMaterial
-    );
+    const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(SHADOW_TEX.w, SHADOW_TEX.h), shadowMaterial);
     shadowPlane.renderOrder = -1;
     shadowFloor.add(shadowPlane);
     if (withShadow) scene.add(shadowFloor);
@@ -350,7 +378,46 @@ export function MarketSculpture({
     let lookPitchTarget = 0;
     let dragging = false;
 
+    // The trail crossing it: a raycast against the glyph itself, so only a
+    // stroke over the mark (not its empty canvas) counts.
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let nudgeYaw: [number, number] = [0, 0];
+    let nudgePitch: [number, number] = [0, 0];
+    let nudgeRoll: [number, number] = [0, 0];
+    let jelly: [number, number] = [0, 0];
+    let hover: [number, number] = [1, 0];
+    let hovering = false;
+    let wrap: [number, number] = [0, 0];
+    const projected = new THREE.Vector3();
+    let lastMove: { x: number; y: number; t: number } | null = null;
+
+    const onTrail = (event: PointerEvent, rect: DOMRect) => {
+      const now = event.timeStamp;
+      const prev = lastMove;
+      lastMove = { x: event.clientX, y: event.clientY, t: now };
+      if (event.pointerType === "touch" || phaseRef.current !== "settled") return;
+      ndc.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      hovering = raycaster.intersectObject(glyph, false).length > 0;
+      if (!hovering || !prev) return;
+      const dtMs = Math.max(now - prev.t, 1);
+      const vx = clamp((event.clientX - prev.x) / dtMs, 3);
+      const vy = clamp((event.clientY - prev.y) / dtMs, 3);
+      const speed = Math.hypot(vx, vy);
+      // A fast stroke sets it jiggling: squashed along the stroke's line.
+      jelly[1] = clamp(jelly[1] + speed * JELLY_GAIN * 10, 2.4);
+      // Pushed the way the stroke goes: it turns and tips away from it.
+      nudgeYaw[1] = clamp(nudgeYaw[1] + vx * NUDGE_GAIN * 6, NUDGE_MAX * 8);
+      nudgePitch[1] = clamp(nudgePitch[1] + vy * NUDGE_GAIN * 4, NUDGE_MAX * 6);
+      nudgeRoll[1] = clamp(nudgeRoll[1] - vx * NUDGE_GAIN * 2.5, NUDGE_MAX * 4);
+    };
+
     const onPointerMove = (event: PointerEvent) => {
+      if (trailReactive && !dragging) onTrail(event, host.getBoundingClientRect());
       if (dragging) return;
       const rect = host.getBoundingClientRect();
       const dx = event.clientX - (rect.left + rect.width / 2);
@@ -359,6 +426,7 @@ export function MarketSculpture({
       lookPitchTarget = Math.tanh(dy / LOOK_RANGE);
     };
     const onPointerLeave = () => {
+      hovering = false;
       lookYawTarget = 0;
       lookPitchTarget = 0;
     };
@@ -506,6 +574,18 @@ export function MarketSculpture({
       lookYaw = stepSpring(lookYaw[0], lookYaw[1], lookYawTarget, LOOK_SPRING, dt);
       lookPitch = stepSpring(lookPitch[0], lookPitch[1], lookPitchTarget, LOOK_SPRING, dt);
       grabScale = stepSpring(grabScale[0], grabScale[1], dragging ? GRAB_SCALE : 1, GRAB_SPRING, dt);
+      if (trailReactive) {
+        nudgeYaw = stepSpring(nudgeYaw[0], nudgeYaw[1], 0, NUDGE_SPRING, dt);
+        nudgePitch = stepSpring(nudgePitch[0], nudgePitch[1], 0, NUDGE_SPRING, dt);
+        nudgeRoll = stepSpring(nudgeRoll[0], nudgeRoll[1], 0, NUDGE_SPRING, dt);
+        nudgeYaw[0] = clamp(nudgeYaw[0], NUDGE_MAX);
+        nudgePitch[0] = clamp(nudgePitch[0], NUDGE_MAX * 0.8);
+        nudgeRoll[0] = clamp(nudgeRoll[0], NUDGE_MAX * 0.5);
+        jelly = stepSpring(jelly[0], jelly[1], 0, JELLY_SPRING, dt);
+        jelly[0] = clamp(jelly[0], JELLY_MAX);
+        hover = stepSpring(hover[0], hover[1], hovering && !dragging ? HOVER_SCALE : 1, HOVER_SPRING, dt);
+        wrap = stepSpring(wrap[0], wrap[1], hovering && !dragging ? 1 : 0, WRAP_SPRING, dt);
+      }
 
       if (velocityRef) velocityRef.current = dtMs > 0 ? (yaw - lastYaw) / dtMs : 0;
       lastYaw = yaw;
@@ -524,7 +604,8 @@ export function MarketSculpture({
       }
       pivot.position.x = lookYaw[0] * LOOK.shift;
       pivot.position.y = introY[0] - lookPitch[0] * LOOK.shift * 0.6;
-      pivot.scale.setScalar(introScale[0] * grabScale[0]);
+      const base = introScale[0] * grabScale[0] * hover[0];
+      pivot.scale.set(base * (1 + jelly[0]), base * (1 - jelly[0] * 0.75), base * (1 + jelly[0] * 0.4));
 
       if (withShadow) {
         // Lifted in the hand means a wider, fainter shadow. It fades in with
@@ -536,13 +617,31 @@ export function MarketSculpture({
         shadowPlane.scale.set(spread * introScale[0], spread * introScale[0], 1);
         shadowMaterial.opacity = SHADOW.opacity * material.opacity * (1 - Math.min(lift, 1) * 0.4);
       }
-      pivot.rotation.y = yaw + lookYaw[0] * LOOK.yaw + sway + progress * Math.PI * 2 * turns;
-      pivot.rotation.x = pitch + lookPitch[0] * LOOK.pitch + Math.sin(now / 3600) * 0.05;
+      pivot.rotation.y = yaw + lookYaw[0] * LOOK.yaw + sway + progress * Math.PI * 2 * turns + nudgeYaw[0];
+      pivot.rotation.x = pitch + lookPitch[0] * LOOK.pitch + Math.sin(now / 3600) * 0.05 + nudgePitch[0];
       // A little roll into any quick movement — following the pointer or spun
       // by hand — so it banks like something with mass.
-      pivot.rotation.z = -lookYaw[0] * 0.06 - clamp(lookYaw[1] * 0.05 + yawVel * 0.004, 0.22);
+      pivot.rotation.z = -lookYaw[0] * 0.06 - clamp(lookYaw[1] * 0.05 + yawVel * 0.004, 0.22) + nudgeRoll[0];
 
       renderer.render(scene, camera);
+
+      // Hand the trail the glyph's outline as it is on screen this frame.
+      if (trailReactive) {
+        glyphSilhouette.amount = wrap[0];
+        if (wrap[0] > 0.005 || wrap[1] > 0.005) {
+          glyph.updateMatrixWorld();
+          const r = host.getBoundingClientRect();
+          const pts = glyphSilhouette.points;
+          pts.length = 0;
+          for (const [x, y] of GLYPH_OUTLINE) {
+            projected
+              .set(x - OUTLINE_CENTER[0], y - OUTLINE_CENTER[1], 0)
+              .applyMatrix4(glyph.matrixWorld)
+              .project(camera);
+            pts.push(r.left + ((projected.x + 1) / 2) * r.width, r.top + ((1 - projected.y) / 2) * r.height);
+          }
+        }
+      }
       frame = requestAnimationFrame(render);
     };
     render(previous);
@@ -574,7 +673,7 @@ export function MarketSculpture({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [phaseRef, progressRef, turns, velocityRef, activeRef, withShadow]);
+  }, [phaseRef, progressRef, turns, velocityRef, activeRef, withShadow, trailReactive]);
 
   return (
     // `touch-action: none` so a drag is a drag rather than the browser deciding
