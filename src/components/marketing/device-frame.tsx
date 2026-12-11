@@ -30,9 +30,12 @@ export function DeviceFrame({
   children,
   className,
   label,
+  interactive = false,
 }: {
   children: React.ReactNode;
   className?: string;
+  /** A working screen rather than a picture: reachable and announced. */
+  interactive?: boolean;
   /** Announced to assistive tech in place of the silent visual demo. */
   label: string;
 }) {
@@ -63,10 +66,15 @@ export function DeviceFrame({
         // sub-pixel, which is what produces a hairline of background along one
         // edge at certain widths.
         style={{ height: scale ? SCREEN_H * scale : undefined, aspectRatio: scale ? undefined : `${SCREEN_W} / ${SCREEN_H}` }}
-        role="img"
+        role={interactive ? "region" : "img"}
         aria-label={label}
       >
+        {/* The screen is a picture of the app: the frame's label speaks for
+            it, and nothing inside — its landmarks, headings, controls — is
+            reachable by keyboard or announced on its own. */}
         <div
+          aria-hidden={interactive ? undefined : true}
+          inert={!interactive}
           className="absolute left-0 top-0 origin-top-left"
           style={{
             width: SCREEN_W,

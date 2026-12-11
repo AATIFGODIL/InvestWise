@@ -11,7 +11,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -235,7 +234,7 @@ export default function ResetPasswordPage() {
                         <h1 className="text-3xl font-bold text-primary">InvestWise</h1>
                     </div>
                     <CardHeader>
-                        <CardTitle className="text-2xl">Reset Your Password</CardTitle>
+                        <h1 className="text-2xl font-semibold leading-none tracking-tight">Reset Your Password</h1>
                         <CardDescription>
                         Enter a new password for your account below.
                         </CardDescription>

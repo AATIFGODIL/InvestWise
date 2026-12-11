@@ -340,8 +340,64 @@ const GLIDER_W = Math.round(RAIL_W * 0.85);
  * `railCollapsed` is Pro Mode's: the rail tucks away to an accent line down the
  * left edge until it is hovered.
  */
+/**
+ * Handlers that make the shell a working app instead of a recording: when
+ * given, the header's toggle, Spotlight, bell and avatar, the rail's items and
+ * the chatbot button become real buttons with hover and press states.
+ */
+export type ShellInteractions = {
+  onToggle: () => void;
+  onSpotlight: () => void;
+  onBell: () => void;
+  onAvatar: () => void;
+  onBot: () => void;
+  onNav: (index: number) => void;
+  /** Which header menu is open, for `aria-expanded`. */
+  open: "spotlight" | "bell" | "avatar" | "bot" | null;
+};
+
+/** A real button around a piece of the shell when it is interactive; the
+ *  piece on its own when it is a recording. */
+function Hit({
+  on,
+  label,
+  onClick,
+  expanded,
+  current,
+  className,
+  children,
+}: {
+  on: boolean;
+  label: string;
+  onClick?: () => void;
+  expanded?: boolean;
+  current?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  if (!on) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-expanded={expanded}
+      aria-current={current ? "page" : undefined}
+      onClick={onClick}
+      className={cn(
+        "lp-focus cursor-pointer rounded-full transition-[transform,filter] duration-150 hover:brightness-125 active:scale-95",
+        className
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function MockShell({
   theme = "dark",
+  interactive,
+  bellUnread = true,
+  fadeBottom = false,
   activeNav = 0,
   proMode = false,
   toggleOn,
@@ -359,6 +415,11 @@ export function MockShell({
   className,
 }: {
   theme?: MockTheme;
+  interactive?: ShellInteractions;
+  /** The bell's unread dot. */
+  bellUnread?: boolean;
+  /** Fades the well's bottom edge out, so a card cut by the screen never shows as a sliver. */
+  fadeBottom?: boolean;
   activeNav?: number;
   proMode?: boolean;
   toggleOn?: boolean;
@@ -394,6 +455,7 @@ export function MockShell({
       {/* Main content well */}
       <div className="absolute inset-0 overflow-hidden">
         <motion.div
+          data-mock-scroll
           style={{ y: contentY }}
           className={cn(
             "transition-[padding] duration-500 ease-in-out",
@@ -403,6 +465,9 @@ export function MockShell({
         >
           {children}
         </motion.div>
+        {fadeBottom && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-24 bg-linear-to-t from-background via-background/85 to-transparent" />
+        )}
       </div>
 
       {chrome && (
@@ -413,7 +478,7 @@ export function MockShell({
               className="w-full bg-primary transition-all duration-500 ease-in-out"
               style={{ height: headerCollapsed ? 6 : 0, opacity: headerCollapsed ? 1 : 0 }}
             />
-            <header
+            <div
               className="absolute inset-x-0 top-0 p-2"
               style={{
                 opacity: headerCollapsed ? 0 : 1,
@@ -421,7 +486,7 @@ export function MockShell({
                 transition: "opacity 300ms ease-out, transform 300ms ease-out",
               }}
             >
-              <nav className="relative flex h-16 w-full items-center justify-between rounded-full p-1 px-2">
+              <div className="relative flex h-16 w-full items-center justify-between rounded-full p-1 px-2">
                 <div className={cn("flex h-16 shrink-0 items-center rounded-full px-3 shadow-lg", r.pill)}>
                   <span className="flex h-[52px] shrink-0 items-center rounded-full bg-primary px-4 shadow-md">
                     <span className="text-lg font-bold text-primary-foreground">InvestWise</span>
@@ -430,23 +495,55 @@ export function MockShell({
 
                 <div className="mx-2 flex h-full flex-1 items-center justify-center">
                   <div className="mr-2 flex shrink-0 scale-90 items-center">
-                    <ProToggle on={toggleOn ?? proMode} lifted={toggleLifted} theme={theme} />
+                    <Hit
+                      on={!!interactive}
+                      label={`Pro Mode ${(toggleOn ?? proMode) ? "on" : "off"}`}
+                      onClick={interactive?.onToggle}
+                      className="hover:brightness-110"
+                    >
+                      <ProToggle on={toggleOn ?? proMode} lifted={toggleLifted} theme={theme} />
+                    </Hit>
                   </div>
-                  <SpotlightButton theme={theme} editing={editing} pressed={spotlightPressed} />
+                  <Hit
+                    on={!!interactive}
+                    label="Spotlight Search"
+                    onClick={interactive?.onSpotlight}
+                    expanded={interactive?.open === "spotlight"}
+                    className="hover:brightness-110"
+                  >
+                    <SpotlightButton theme={theme} editing={editing} pressed={spotlightPressed} />
+                  </Hit>
                   {favourites}
                 </div>
 
                 <div className={cn("flex h-16 shrink-0 items-center gap-1 rounded-full px-1 shadow-lg", r.pill)}>
-                  <span className="relative flex h-12 w-12 items-center justify-center rounded-full">
-                    <Bell className={cn("h-5 w-5", theme === "clear" && "text-white")} />
-                    <span className="box-content absolute right-3 top-3 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
-                  </span>
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-primary/50 bg-muted text-sm font-medium">
-                    A
-                  </span>
+                  <Hit
+                    on={!!interactive}
+                    label={bellUnread ? "Notifications, 3 unread" : "Notifications"}
+                    onClick={interactive?.onBell}
+                    expanded={interactive?.open === "bell"}
+                    className="hover:bg-white/10"
+                  >
+                    <span className="relative flex h-12 w-12 items-center justify-center rounded-full">
+                      <Bell className={cn("h-5 w-5", theme === "clear" && "text-white")} />
+                      {bellUnread && (
+                        <span className="box-content absolute right-3 top-3 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
+                      )}
+                    </span>
+                  </Hit>
+                  <Hit
+                    on={!!interactive}
+                    label="Account menu"
+                    onClick={interactive?.onAvatar}
+                    expanded={interactive?.open === "avatar"}
+                  >
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-primary/50 bg-muted text-sm font-medium">
+                      A
+                    </span>
+                  </Hit>
                 </div>
-              </nav>
-            </header>
+              </div>
+            </div>
           </div>
 
           {/* Side rail, with the chatbot button stacked above it */}
@@ -468,17 +565,26 @@ export function MockShell({
                 }}
               >
                 <div className="z-50 flex w-[80px] justify-center">
-                  <span
-                    data-anchor="chatbot"
-                    className={cn(
-                      "flex h-12 w-12 items-center justify-center rounded-full shadow-2xl shadow-black/20",
-                      r.pill
-                    )}
+                  <Hit
+                    on={!!interactive}
+                    label="AI co-pilot"
+                    onClick={interactive?.onBot}
+                    expanded={interactive?.open === "bot"}
                   >
-                    <Bot className="h-7 w-7 text-primary" />
-                  </span>
+                    <span
+                      data-anchor="chatbot"
+                      className={cn(
+                        "flex h-12 w-12 items-center justify-center rounded-full shadow-2xl shadow-black/20",
+                        r.pill
+                      )}
+                    >
+                      <Bot className="h-7 w-7 text-primary" />
+                    </span>
+                  </Hit>
                 </div>
-                <nav
+                <div
+                  role={interactive ? "group" : undefined}
+                  aria-label={interactive ? "App sections" : undefined}
                   className={cn(
                     "relative flex flex-col items-center justify-between gap-4 rounded-full px-2 shadow-2xl shadow-black/20",
                     r.pill
@@ -498,11 +604,24 @@ export function MockShell({
                   />
                   {nav.map((item, i) => {
                     const Icon = item.icon;
+                    const Tag = interactive ? "button" : "span";
                     return (
-                      <span
+                      <Tag
                         key={item.label}
                         data-anchor={`nav-${i}`}
-                        className="relative z-10 flex w-full flex-col items-center justify-center gap-1 rounded-full px-1.5"
+                        {...(interactive
+                          ? {
+                              type: "button" as const,
+                              onClick: () => interactive.onNav(i),
+                              "aria-current": i === activeNav ? ("page" as const) : undefined,
+                            }
+                          : {})}
+                        className={cn(
+                          "relative z-10 flex w-full flex-col items-center justify-center gap-1 rounded-full px-1.5",
+                          interactive &&
+                            "lp-focus cursor-pointer transition-transform duration-150 hover:scale-105 active:scale-95",
+                          interactive && i !== activeNav && "[&>span]:hover:text-foreground"
+                        )}
                         style={{ height: ITEM_H }}
                       >
                         <span
@@ -514,10 +633,10 @@ export function MockShell({
                           <Icon className="h-6 w-6" />
                           <span className="mt-0.5 text-[10px] font-medium leading-tight">{item.label}</span>
                         </span>
-                      </span>
+                      </Tag>
                     );
                   })}
-                </nav>
+                </div>
               </div>
             </div>
           </div>

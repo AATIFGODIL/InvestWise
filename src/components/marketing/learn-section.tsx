@@ -149,7 +149,7 @@ function FeatureCard({ card, className }: { card: Card; className?: string }) {
       )}
     >
       <div className="p-7 pb-0">
-        <p className="text-[13px] font-semibold text-primary">{card.label}</p>
+        <p className="text-[13px] font-semibold text-[hsl(251_95%_78%)]">{card.label}</p>
         <h3 className="mt-2 text-[24px] font-bold leading-[1.1] tracking-[-0.02em]">{card.title}</h3>
         <p className="mt-2.5 text-[14px] leading-relaxed text-foreground/60">{card.body}</p>
       </div>
@@ -214,7 +214,7 @@ function LearnScroll() {
           <div className="flex items-center gap-4" aria-hidden>
             <span className="text-[13px] font-semibold tabular-nums text-foreground/60">
               {String(index + 1).padStart(2, "0")}
-              <span className="text-foreground/30"> / {String(CARDS.length).padStart(2, "0")}</span>
+              <span className="text-foreground/55"> / {String(CARDS.length).padStart(2, "0")}</span>
             </span>
             <span className="relative h-[3px] w-28 overflow-hidden rounded-full bg-foreground/10">
               <motion.span
@@ -369,17 +369,17 @@ function QuestsPreview() {
 function CertificatePreview() {
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-3xl bg-primary p-4 text-primary-foreground shadow-lg">
+      <div className="relative overflow-hidden rounded-3xl bg-[hsl(251_82%_56%)] p-4 text-primary-foreground shadow-lg">
         <span className="absolute right-16 top-2 h-2.5 w-2.5 animate-pulse rounded-full bg-yellow-300/70" />
         <span className="absolute bottom-3 left-24 h-2 w-2 animate-pulse rounded-full bg-pink-300/70" />
         <div className="flex items-center gap-3">
           <Trophy className="h-9 w-9 shrink-0" />
           <div className="grow">
             <p className="text-[15px] font-bold">Congratulations!</p>
-            <p className="text-[11.5px] opacity-90">You&apos;ve completed all 3 beginner lessons.</p>
+            <p className="text-[11.5px]">You&apos;ve completed all 3 beginner lessons.</p>
           </div>
         </div>
-        <span className="mt-3 flex h-9 items-center justify-center rounded-lg bg-white/15 text-[13px] font-medium">
+        <span className="mt-3 flex h-9 items-center justify-center rounded-lg bg-black/20 text-[13px] font-medium">
           View Certificate
         </span>
       </div>
@@ -429,7 +429,7 @@ function GoalPreview() {
     <Panel>
       <div className="flex items-center justify-between">
         <p className="text-[15px] font-bold">Goal Progress</p>
-        <span className="text-[12px] font-medium text-primary">View All</span>
+        <span className="text-[12px] font-medium text-[hsl(251_95%_78%)]">View All</span>
       </div>
       <div className="mt-4 flex items-start gap-3">
         <div className="grow">
@@ -475,7 +475,7 @@ function AutoInvestPreview() {
           </div>
         ))}
       </div>
-      <MButton className="mt-3 h-9 w-full text-[12.5px]">
+      <MButton className="mt-3 h-9 w-full bg-[hsl(251_82%_58%)] text-[12.5px]">
         <PlusCircle className="mr-2 h-4 w-4" /> Set Up New Auto-Invest
       </MButton>
     </Panel>
@@ -496,7 +496,7 @@ function PredictionPreview() {
               8<span className="text-[12px] font-semibold text-muted-foreground">/10</span>
             </p>
           </div>
-          <span className="shrink-0 rounded-full bg-green-500 px-2 py-0.5 text-[10px] font-semibold text-white">
+          <span className="shrink-0 rounded-full bg-green-700 px-2 py-0.5 text-[10px] font-semibold text-white">
             Buy signal
           </span>
         </div>
@@ -619,7 +619,7 @@ function RainPreview() {
       ))}
       <div className="absolute inset-x-4 bottom-4 overflow-hidden rounded-xl border bg-popover">
         <p className="px-3 py-2 text-[10px] font-medium text-muted-foreground">App Actions</p>
-        <p className="flex items-center justify-between bg-accent px-3 py-2 text-[12.5px] text-accent-foreground">
+        <p className="flex items-center justify-between bg-[hsl(251_82%_58%)] px-3 py-2 text-[12.5px] text-white">
           <span className="flex items-center gap-2">
             <PartyPopper className="h-4 w-4" /> Make it rain
           </span>

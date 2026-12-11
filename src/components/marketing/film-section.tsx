@@ -40,6 +40,33 @@ import type { StageCapabilities } from "@/components/marketing/use-stage-capabil
 const SRC = "/film/investwise-launch.mp4";
 const POSTER = "/film/poster.jpg";
 const VIDEO_ID = "investwise-film";
+const TRANSCRIPT_ID = "investwise-film-transcript";
+
+/**
+ * The film's text alternative (WCAG 1.2.3): it has no narration, only music,
+ * interface sounds and words on screen, so this says what is shown and
+ * carries every line of on-screen text in order. Read by assistive tech
+ * through `aria-describedby` on the video.
+ */
+function FilmTranscript() {
+  return (
+    <div id={TRANSCRIPT_ID} className="sr-only">
+      <p>
+        A 54-second film with music and no narration. On screen: &ldquo;Every investor&rsquo;s first lesson
+        costs money.&rdquo; &ldquo;Yours doesn&rsquo;t have to.&rdquo; &ldquo;Introducing InvestWise.&rdquo;
+      </p>
+      <p>
+        The InvestWise app appears. A stock is typed into the search bar: &ldquo;Everything, one search
+        away.&rdquo; The favourites list fills in: &ldquo;Your favourites, all there.&rdquo; A stock&rsquo;s AI
+        score is shown: &ldquo;An AI score for every stock.&rdquo;
+      </p>
+      <p>
+        The interface turns to glass: &ldquo;Clear Mode. Liquid glass, everywhere.&rdquo; The InvestWise logo
+        turns in 3D and the film ends on &ldquo;Learn without the losses.&rdquo;
+      </p>
+    </div>
+  );
+}
 
 /**
  * The section's height, and every beat in it, as scroll distance in vh,
@@ -223,6 +250,7 @@ export function FilmSection({ caps }: { caps: StageCapabilities }) {
     return (
       <section id="film" className="relative px-5 py-20">
         {curtainLayer}
+        <FilmTranscript />
         {heading}
         <div className="mx-auto mt-10 max-w-xl overflow-hidden rounded-[22px] shadow-[0_30px_80px_-30px_hsl(0_0%_0%/0.9)] ring-1 ring-white/10">
           <video
@@ -233,6 +261,8 @@ export function FilmSection({ caps }: { caps: StageCapabilities }) {
             controls
             playsInline
             preload="metadata"
+            aria-label="The InvestWise launch film"
+            aria-describedby={TRANSCRIPT_ID}
             onPlay={() => hold(false)}
             onEnded={onEnded}
             className="block aspect-video w-full bg-background"
@@ -245,6 +275,7 @@ export function FilmSection({ caps }: { caps: StageCapabilities }) {
   return (
     <section ref={ref} className="relative z-20" style={{ height: `${RUN}vh` }}>
       {curtainLayer}
+      <FilmTranscript />
       {/* The `#film` anchor sits at the full-screen beat rather than the
           section's top, so "Watch the film" lands on the film, not its title.
           Scrolled to the top of the screen it puts the section's top edge
@@ -293,6 +324,7 @@ export function FilmSection({ caps }: { caps: StageCapabilities }) {
             onPause={() => setPlaying(false)}
             onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
             aria-label="The InvestWise launch film"
+            aria-describedby={TRANSCRIPT_ID}
             className="block h-full w-full cursor-pointer object-cover"
           />
 

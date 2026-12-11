@@ -74,6 +74,11 @@ export function LandingExperience() {
           covers the viewport at every scroll position. */}
       <div className="fixed inset-0 -z-10 bg-background" aria-hidden />
 
+      {/* The first stop for a keyboard: straight past the bar to the page. */}
+      <a href="#main" className="lp-skip lp-focus">
+        Skip to content
+      </a>
+
       <LandingLoader onHalt={onHalt} onSettle={onSettle} onGone={onGone} />
       {phase === "settled" && <LandingNav />}
 
@@ -88,8 +93,10 @@ export function LandingExperience() {
           would hide the loader's own backdrop entirely. The fixed layer above
           still covers the app's light `body`. */}
       <main
+        id="main"
+        tabIndex={-1}
         className={cn(
-          "relative",
+          "relative outline-none",
           loaderGone ? "z-10 bg-background" : "z-200 bg-transparent"
         )}
       >

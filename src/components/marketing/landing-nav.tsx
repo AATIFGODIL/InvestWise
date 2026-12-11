@@ -75,7 +75,7 @@ export function LandingNav() {
         )}
         style={{
           scaleX: progress,
-          background: "hsl(var(--primary))",
+          background: "hsl(251 82% 58%)", // white text clears 4.5:1
           boxShadow: "0 0 12px hsl(var(--primary) / 0.9)",
         }}
         aria-hidden
@@ -136,7 +136,7 @@ export function LandingNav() {
             href="/auth/signup"
             className="lp-cta lp-focus group flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-semibold text-primary-foreground"
             style={{
-              background: "hsl(var(--primary))",
+              background: "hsl(251 82% 58%)", // white text clears 4.5:1
               boxShadow:
                 "0 8px 24px -8px hsl(var(--primary)), inset 0 1px 0 0 hsl(0 0% 100% / 0.25)",
             }}

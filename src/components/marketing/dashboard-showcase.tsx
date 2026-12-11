@@ -2,7 +2,7 @@
 
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   motion,
   useMotionTemplate,
@@ -12,9 +12,10 @@ import {
 } from "framer-motion";
 import { Moon, Sparkles, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { DeviceFrame } from "@/components/marketing/device-frame";
+import { DeviceFrame, SCREEN_H } from "@/components/marketing/device-frame";
 import { MockShell, type MockTheme } from "@/components/marketing/mock/mock-kit";
 import { MockDashboard } from "@/components/marketing/mock/mock-dashboard";
+import { MockPanels, type MockPanel } from "@/components/marketing/mock/mock-panels";
 import type { StageCapabilities } from "@/components/marketing/use-stage-capabilities";
 
 /**
@@ -43,8 +44,13 @@ const THEMES: { id: MockTheme; label: string; icon: React.ElementType }[] = [
   { id: "clear", label: "Clear", icon: Sparkles },
 ];
 
-/** How far the inner page scrolls during the hold, in screen px. */
-const INNER_SCROLL = 1180;
+/**
+ * Where in the pinned run the inner page scrolls: a short hold on its first
+ * screen, then it scrolls all the way to its last card (measured, not
+ * guessed), then a short hold there before the section moves on.
+ */
+const SCROLL_FROM = 0.1;
+const SCROLL_TO = 0.86;
 
 export function DashboardShowcase({ caps }: { caps: StageCapabilities }) {
   const ref = useRef<HTMLElement>(null);
@@ -57,7 +63,45 @@ export function DashboardShowcase({ caps }: { caps: StageCapabilities }) {
   const tilt = useTransform(enter, [0.25, 1], [26, 0], { clamp: true });
   const lift = useTransform(enter, [0.25, 1], [0.9, 1], { clamp: true });
   const deviceTransform = useMotionTemplate`perspective(1800px) rotateX(${tilt}deg) scale(${lift})`;
-  const contentY = useTransform(pin, [0.22, 0.78], [0, -INNER_SCROLL], { clamp: true });
+  // How far the page inside can scroll: its full height less the screen's.
+  const maxScroll = useRef(1180);
+  useEffect(() => {
+    const measure = () => {
+      const page = ref.current?.querySelector<HTMLElement>("[data-mock-scroll]");
+      if (page) maxScroll.current = Math.max(0, page.offsetHeight - SCREEN_H);
+    };
+    measure();
+    const t = setTimeout(measure, 600);
+    window.addEventListener("resize", measure);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  const contentY = useTransform(pin, (p) => {
+    const t = Math.min(1, Math.max(0, (p - SCROLL_FROM) / (SCROLL_TO - SCROLL_FROM)));
+    return -t * maxScroll.current;
+  });
+
+  // The app, working: Pro Mode, the rail, and the header's menus.
+  const [proMode, setProMode] = useState(false);
+  const [nav, setNav] = useState(0);
+  const [open, setOpen] = useState<MockPanel | null>(null);
+  const [bellUnread, setBellUnread] = useState(true);
+  const close = useCallback(() => setOpen(null), []);
+  const toggle = (panel: MockPanel) => setOpen((o) => (o === panel ? null : panel));
+  const interactions = {
+    open,
+    onToggle: () => setProMode((p) => !p),
+    onSpotlight: () => toggle("spotlight"),
+    onBell: () => {
+      setBellUnread(false);
+      toggle("bell");
+    },
+    onAvatar: () => toggle("avatar"),
+    onBot: () => toggle("bot"),
+    onNav: (i: number) => setNav(i),
+  };
 
   // The header collapse is a state change in the app (it swaps classes), so it
   // is one here too — committed only when it actually flips.
@@ -68,22 +112,41 @@ export function DashboardShowcase({ caps }: { caps: StageCapabilities }) {
   });
 
   const screen = (
-    <DeviceFrame label={`The InvestWise dashboard in ${theme} mode: portfolio chart, watchlist, top holdings, auto-invest and AI prediction.`}>
-      {THEMES.map(({ id }) => (
-        <div
-          key={id}
-          className="absolute inset-0"
-          style={{
-            opacity: theme === id ? 1 : 0,
-            transition: caps.prefersReducedMotion ? "none" : "opacity 520ms cubic-bezier(0.4, 0, 0.2, 1)",
-          }}
-          aria-hidden={theme !== id}
-        >
-          <MockShell theme={id} contentY={compact ? 0 : contentY} headerCollapsed={!compact && collapsed}>
-            <MockDashboard theme={id} />
-          </MockShell>
-        </div>
-      ))}
+    <DeviceFrame
+      interactive
+      label={`The InvestWise dashboard in ${theme} mode, live: try Spotlight Search, the notifications, the account menu, Pro Mode and the chart ranges.`}
+    >
+      {THEMES.map(({ id }) => {
+        const shown = theme === id;
+        return (
+          <div
+            key={id}
+            className="absolute inset-0"
+            style={{
+              opacity: shown ? 1 : 0,
+              // Only the theme on show takes clicks; the others are fading copies.
+              pointerEvents: shown ? "auto" : "none",
+              transition: caps.prefersReducedMotion ? "none" : "opacity 520ms cubic-bezier(0.4, 0, 0.2, 1)",
+            }}
+            aria-hidden={!shown}
+            inert={!shown}
+          >
+            <MockShell
+              theme={id}
+              contentY={compact ? 0 : contentY}
+              headerCollapsed={!compact && collapsed && !open}
+              proMode={proMode}
+              activeNav={nav}
+              bellUnread={bellUnread}
+              fadeBottom
+              interactive={shown ? interactions : undefined}
+              overlay={shown ? <MockPanels theme={id} open={open} onClose={close} /> : undefined}
+            >
+              <MockDashboard theme={id} interactive={shown} />
+            </MockShell>
+          </div>
+        );
+      })}
     </DeviceFrame>
   );
 
@@ -191,7 +254,9 @@ function AppearanceSwitch({
                   layoutId="lp-appearance-thumb"
                   className="absolute inset-0 rounded-full"
                   style={{
-                    background: "hsl(var(--primary))",
+                    // A shade deeper than the dark theme's primary, so the
+                    // white label on it clears 4.5:1.
+                    background: "hsl(251 82% 58%)",
                     boxShadow: "0 8px 22px -8px hsl(var(--primary)), inset 0 1px 0 hsl(0 0% 100% / 0.25)",
                   }}
                   transition={{ type: "spring", bounce: 0, duration: 0.4 }}

@@ -11,7 +11,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -167,7 +166,7 @@ export default function SignInPage() {
         >
           {isAnimationComplete && <AnimatedBorder />}
           <CardHeader>
-            <CardTitle className="text-2xl">Welcome Back!</CardTitle>
+            <h1 className="text-2xl font-semibold leading-none tracking-tight">Welcome Back!</h1>
             <CardDescription>
               Sign in to continue your investment journey.
             </CardDescription>
@@ -243,6 +242,8 @@ export default function SignInPage() {
                     className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground hover:bg-transparent"
                     onClick={() => setShowPassword(prev => !prev)}
                     disabled={isEmailLoading || isGoogleLoading}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-pressed={showPassword}
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>

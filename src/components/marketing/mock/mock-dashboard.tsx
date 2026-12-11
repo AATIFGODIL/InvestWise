@@ -61,15 +61,46 @@ const LEADERS = [
   { rank: 4, name: "priya", gain: "+$512.40" },
 ];
 
-export function MockDashboard({ theme }: { theme: MockTheme }) {
+/** The Portfolio chart's ranges, each a believable path to today's value. */
+const RANGES = {
+  "1W": {
+    points: [9812.4, 9905.18, 9874.02, 10048.9, 10195.33],
+    labels: ["Sep 21", "Sep 22", "Sep 23", "Sep 24", "Sep 25"],
+    yTicks: [9800, 9900, 10000, 10100, 10200],
+    change: "$146.43 (1.46%)",
+  },
+  "1M": {
+    points: [9520.1, 9688.4, 9610.75, 9842.3, 9930.6, 10195.33],
+    labels: ["Aug 26", "Sep 1", "Sep 7", "Sep 13", "Sep 19", "Sep 25"],
+    yTicks: [9500, 9700, 9900, 10100, 10300],
+    change: "$675.23 (7.09%)",
+  },
+  "6M": {
+    points: [10000, 9640.2, 9410.5, 9788.9, 9702.4, 10195.33],
+    labels: ["Apr", "May", "Jun", "Jul", "Aug", "Sep"],
+    yTicks: [9400, 9600, 9800, 10000, 10200],
+    change: "$195.33 (1.95%)",
+  },
+  "1Y": {
+    points: [10000, 10000, 9640.2, 9410.5, 9702.4, 10195.33],
+    labels: ["Oct", "Dec", "Feb", "Apr", "Jun", "Sep"],
+    yTicks: [9400, 9600, 9800, 10000, 10200],
+    change: "$195.33 (1.95%)",
+  },
+} as const;
+type Range = keyof typeof RANGES;
+
+export function MockDashboard({ theme, interactive = false }: { theme: MockTheme; interactive?: boolean }) {
   const r = recipes(theme);
   const muted = "bg-muted/50";
+  const [range, setRange] = React.useState<Range>("1W");
+  const data = RANGES[range];
 
   return (
-    <main>
+    <div>
       <div className="space-y-6 p-4 pb-40">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Explore</h1>
+          <p className="text-2xl font-bold">Explore</p>
           <div className="flex items-center gap-2 text-sm text-primary">
             <Clock className="h-4 w-4" />
             <span>Market is open.</span>
@@ -88,24 +119,38 @@ export function MockDashboard({ theme }: { theme: MockTheme }) {
                 <p className="text-3xl font-bold">$10,195.33</p>
                 <div className="flex items-center text-sm font-semibold text-green-500">
                   <ArrowUp className="h-4 w-4" />
-                  <span>$146.43 (1.46%)</span>
+                  <span>{data.change}</span>
                 </div>
               </div>
               <div className="flex gap-1">
-                {["1W", "1M", "6M", "1Y"].map((range, i) => (
-                  <MButton key={range} size="sm" variant={i === 0 ? "default" : "outline"}>
-                    {range}
-                  </MButton>
-                ))}
+                {(Object.keys(RANGES) as Range[]).map((key) =>
+                  interactive ? (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setRange(key)}
+                      aria-pressed={range === key}
+                      className="lp-focus rounded-2xl transition-transform duration-150 hover:brightness-125 active:scale-95"
+                    >
+                      <MButton size="sm" variant={range === key ? "default" : "outline"}>
+                        {key}
+                      </MButton>
+                    </button>
+                  ) : (
+                    <MButton key={key} size="sm" variant={key === "1W" ? "default" : "outline"}>
+                      {key}
+                    </MButton>
+                  )
+                )}
               </div>
             </div>
           </div>
           <div className="p-6 pt-0">
             <PortfolioChart
               width={CHART_W}
-              points={[9812.4, 9905.18, 9874.02, 10048.9, 10195.33]}
-              labels={["Sep 21", "Sep 22", "Sep 23", "Sep 24", "Sep 25"]}
-              yTicks={[9800, 9900, 10000, 10100, 10200]}
+              points={[...data.points]}
+              labels={[...data.labels]}
+              yTicks={[...data.yTicks]}
             />
           </div>
         </div>
@@ -295,6 +340,6 @@ export function MockDashboard({ theme }: { theme: MockTheme }) {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

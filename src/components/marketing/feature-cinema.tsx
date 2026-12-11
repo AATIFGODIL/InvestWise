@@ -715,7 +715,7 @@ function FeatureRail({
           }}
         >
           <motion.span
-            className="absolute inset-0 rounded-full bg-primary"
+            className="absolute inset-0 rounded-full bg-[hsl(251_82%_58%)]"
             style={{ opacity: primaryOpacity }}
           />
           <motion.span

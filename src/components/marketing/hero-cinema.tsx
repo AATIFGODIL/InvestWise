@@ -258,7 +258,8 @@ function Copy({ settled, align, twin = false }: { settled: boolean; align: "left
           data-liquid-wrap
           className="lp-cta lp-focus group flex items-center gap-2 rounded-full px-7 py-3.5 text-[15px] font-semibold text-primary-foreground"
           style={{
-            background: "hsl(var(--primary))",
+            // A shade deeper than the dark theme's primary: white clears 4.5:1.
+            background: "hsl(251 82% 58%)",
             boxShadow: "0 16px 44px -14px hsl(var(--primary)), inset 0 1px 0 0 hsl(0 0% 100% / 0.24)",
           }}
         >

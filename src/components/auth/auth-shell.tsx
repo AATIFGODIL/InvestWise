@@ -45,7 +45,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-background">
-      <section className="relative h-full w-full overflow-hidden lg:w-1/2">
+      <main className="relative h-full w-full overflow-hidden lg:w-1/2">
         <FinanceBackground />
         <Link
           href="/landing"
@@ -59,7 +59,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         <div className="relative z-10 flex h-full w-full items-center justify-center px-4 pb-4 pt-16 sm:pt-20">
           <FitToHeight>{children}</FitToHeight>
         </div>
-      </section>
+      </main>
       {isDesktop && <MarketPanel />}
     </div>
   );
@@ -82,9 +82,10 @@ function MarketPanel() {
   const size = "min(440px, 34vw, 58vh)";
 
   return (
-    <section
+    // Decorative: the glyph and its ring of quotes. Nothing here is content.
+    <aside
       className="relative hidden h-full w-1/2 overflow-hidden border-l border-white/10 lg:block"
-      aria-label="InvestWise"
+      aria-hidden
     >
       <HeroBackdrop />
 
@@ -143,7 +144,7 @@ function MarketPanel() {
         <Rotate3d className="h-3.5 w-3.5" />
         Drag to spin
       </div>
-    </section>
+    </aside>
   );
 }
 

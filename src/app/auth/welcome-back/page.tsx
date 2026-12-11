@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { CardHeader, CardContent, CardTitle } from "@/components/ui/card";
+import { CardHeader, CardContent } from "@/components/ui/card";
 import Link from "next/link";
 import { useThemeStore } from "@/store/theme-store";
 import { AppleHelloEnglishEffect } from "@/components/ui/apple-hello-effect";
@@ -69,7 +69,7 @@ export default function WelcomeBackPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <CardTitle className="text-3xl">Welcome Back.</CardTitle>
+          <h1 className="text-3xl font-semibold leading-none tracking-tight">Welcome Back.</h1>
           <p className="text-muted-foreground">
             We're getting things ready for you.
           </p>

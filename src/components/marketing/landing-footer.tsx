@@ -150,7 +150,7 @@ function BrandColumn() {
         InvestWise is a trading simulator with an AI that explains every move, made for people new to
         investing.
       </p>
-      <p className="mt-6 text-[13px] text-foreground/40">© {new Date().getFullYear()} InvestWise</p>
+      <p className="mt-6 text-[13px] text-foreground/60">© {new Date().getFullYear()} InvestWise</p>
     </div>
   );
 }

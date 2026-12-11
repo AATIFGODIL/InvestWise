@@ -11,7 +11,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -160,7 +159,7 @@ export default function SignUpPage() {
         >
           {isAnimationComplete && <AnimatedBorder />}
           <CardHeader className="space-y-2 px-8 pt-8">
-            <CardTitle className="text-3xl">Create an Account</CardTitle>
+            <h1 className="text-3xl font-semibold leading-none tracking-tight">Create an Account</h1>
             <CardDescription className="text-base">
               Join InvestWise to start your investment journey today.
             </CardDescription>
@@ -242,6 +241,8 @@ export default function SignUpPage() {
                       size="icon"
                       className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 text-muted-foreground hover:bg-transparent"
                       onClick={() => setShowPassword(prev => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
                     >
                       {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                     </Button>
@@ -265,6 +266,8 @@ export default function SignUpPage() {
                       size="icon"
                       className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 text-muted-foreground hover:bg-transparent"
                       onClick={() => setShowConfirmPassword(prev => !prev)}
+                      aria-label={showConfirmPassword ? "Hide confirmed password" : "Show confirmed password"}
+                      aria-pressed={showConfirmPassword}
                     >
                       {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                     </Button>
